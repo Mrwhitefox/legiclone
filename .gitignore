@@ -1,0 +1,15 @@
+# Données : jamais dans git (voir CLAUDE.md)
+data/
+*.sqlite
+*.sqlite-journal
+*.tar.gz
+!tests/fixtures/*.tar.gz
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Claude Code : réglages personnels
+.claude/settings.local.json
