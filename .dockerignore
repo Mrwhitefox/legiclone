@@ -1,0 +1,7 @@
+# Contexte de build : ni données ni venv
+data/
+venv/
+.venv/
+.git/
+**/__pycache__/
+*.sqlite

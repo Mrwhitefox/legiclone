@@ -1,0 +1,11 @@
+services:
+  dev:
+    build: .
+    image: legiclone-dev
+    working_dir: /app
+    volumes:
+      - .:/app
+    # fichiers créés avec l'utilisateur de l'hôte, pas root
+    user: "${UID:-1000}:${GID:-1000}"
+    # aucun appel réseau à l'exécution (CLAUDE.md)
+    network_mode: none

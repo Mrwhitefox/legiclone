@@ -1,13 +1,14 @@
 # LegiClone — miroir hors ligne de Légifrance
 
-Miroir local des fonds open data de la DILA (LEGI d'abord), déployable en environnement airgappé via Docker.
+Miroir local des fonds open data de la DILA (LEGI, JORF, CASS, JADE, CONSTIT ; LEGI d'abord), déployable en environnement airgappé via Docker.
 Deux interfaces : web (humains), API REST + serveur MCP (IA). Feuille de route : `docs/ROADMAP.md`.
 
 ## Principes non négociables
 - Aucun appel réseau à l'exécution : pas de CDN, de polices distantes, de télémétrie ni de téléchargement au démarrage.
 - Le corpus n'est jamais dans git. Code et données évoluent séparément.
 - Toute réponse (web, API, MCP) indique la source DILA et la date du corpus.
-- Tout résultat porte l'identifiant DILA (`LEGIARTI…`, `LEGITEXT…`), l'état et les dates de vigueur.
+- Tout résultat porte l'identifiant DILA (`LEGIARTI…`, `LEGITEXT…`, `JURITEXT…`…).
+  Textes versionnés (LEGI, JORF) : état et dates de vigueur. Décisions (CASS, JADE, CONSTIT) : date de la décision (ADR 0005).
 
 ## Règles de travail
 - Ne jamais lire `data/` (archives DILA + `legi.sqlite`, plusieurs Go) : utiliser `tests/fixtures/`.
@@ -17,8 +18,14 @@ Deux interfaces : web (humains), API REST + serveur MCP (IA). Feuille de route :
 - Code et identifiants en anglais ; interface, documentation et messages de commit en français.
 
 ## Environnement
-- Python dans `venv/` (legi.py installé : `venv/bin/python -m legi.tar2sqlite data/legi.sqlite data/tarballs`).
-- Pas de `sqlite3` en ligne de commande : utiliser le module Python `sqlite3`.
+- Python tourne **uniquement dans le conteneur `dev`** (`compose.yaml`) : Python 3.14, legi.py et dépendances
+  figés dans `requirements.txt`. Le dépôt est monté sur `/app`, sans réseau. Jamais de Python ni de venv sur l'hôte.
+  - Construire l'image : `docker compose build dev` (après toute modification de `requirements.txt` ou du `Dockerfile`).
+  - Lancer une commande : `docker compose run --rm dev python …`
+  - Import LEGI : `docker compose run --rm dev python -m legi.tar2sqlite data/legi.sqlite data/tarballs`
+- legi.py ne remplit une base vide qu'à partir d'une archive dont le nom contient `legi_global_` : pour importer
+  la fixture (un delta), la copier sous ce nom dans un répertoire temporaire du conteneur.
+- Pas de `sqlite3` en ligne de commande : utiliser le module Python `sqlite3` (dans le conteneur).
 - Ne jamais lancer de commande avec `sudo`.
 
 ## Commandes
