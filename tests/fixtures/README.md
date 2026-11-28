@@ -17,6 +17,14 @@
   On y trouve aussi les sections qui contiennent ces articles et leurs ancêtres.
 - **Loi n° 70-1208 du 23 décembre 1970** (TNC `JORFTEXT000000874448`) : 2 versions de texte, et des articles
   `ENTIEREMENT_MODIF` dont l'`etat` est NULL et les deux dates égales à `2999-01-01`.
+- **Code pénal** (`LEGITEXT000006070719`) : art. 121-3, 3 versions (1994, 1996, 2000).
+- **Ancien code pénal de 1810** (`LEGITEXT000006071029`) : texte `ABROGE`, homonyme du précédent (même titre « Code pénal ») ; art. 1.
+- **Code du travail** (`LEGITEXT000006072050`) : numéros préfixés en partie législative et réglementaire (art. L1234-1,
+  R1234-2 en 3 versions) et un article de l'ancienne numérotation abrogé à la recodification de 2008 (L122-14-1).
+- **Constitution du 4 octobre 1958** (`LEGITEXT000006071194`) : art. 49, 3 versions.
+- **Loi n° 96-542 du 19 juin 1996** : art. 19-2 à l'état `VIGUEUR_DIFF` (entrée en vigueur au 2029-01-01).
+- **Arrêté du 30 décembre 1981** : art. 1, dont le texte contient un tableau HTML.
+- **Décret n° 2023-588 du 11 juillet 2023** : art. 8, texte récent sans section.
 
 ## Régénérer l'échantillon
 

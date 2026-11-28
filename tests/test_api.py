@@ -119,7 +119,12 @@ def test_openapi_local_and_no_remote_docs(client):
 
 def test_codes(client):
     codes = get(client, "/api/legi/codes")
-    assert [(c["cid"], c["title"], c["state"]) for c in codes] == [(CODE_CIVIL, "Code civil", "VIGUEUR")]
+    assert [(c["cid"], c["title"], c["state"]) for c in codes] == [
+        (CODE_CIVIL, "Code civil", "VIGUEUR"),
+        ("LEGITEXT000006072050", "Code du travail", "VIGUEUR"),
+        ("LEGITEXT000006071029", "Code pénal", "ABROGE"),
+        ("LEGITEXT000006070719", "Code pénal", "VIGUEUR"),
+    ]
 
 
 def test_section(client):

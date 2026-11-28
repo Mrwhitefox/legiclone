@@ -39,3 +39,69 @@ LEGIARTI000006310724  # art. 5 None
 LEGIARTI000006310785  # art. 6 None
 LEGIARTI000006272796  # art. 7 MODIFIE
 LEGIARTI000006272797  # art. 7 ABROGE
+
+# Code pénal : art. 121-3 (3 versions)
+LEGITEXT000006070719
+LEGIARTI000006417206  # art. 121-3 MODIFIE 1994-03-01 → 1996-05-14
+LEGIARTI000006417207  # art. 121-3 MODIFIE 1996-05-14 → 2000-07-11
+LEGIARTI000006417208  # art. 121-3 VIGUEUR 2000-07-11 → 2999-01-01
+LEGISCTA000006149817  # Chapitre Ier : Dispositions générales
+LEGISCTA000006136037  # Titre II : De la responsabilité pénale
+LEGISCTA000006117596  # Livre Ier : Dispositions générales
+LEGISCTA000006089684  # Partie législative
+
+# Code du travail : art. L1234-1, R1234-2 (3 versions) et L122-14-1 (ABROGE à la recodification de 2008)
+LEGITEXT000006072050
+LEGIARTI000006901112  # art. L1234-1 VIGUEUR 2008-05-01 → 2999-01-01
+LEGIARTI000018537568  # art. R1234-2 MODIFIE 2008-05-01 → 2008-07-20
+LEGIARTI000019225838  # art. R1234-2 MODIFIE 2008-07-20 → 2017-09-27
+LEGIARTI000035644692  # art. R1234-2 VIGUEUR 2017-09-27 → 2999-01-01
+LEGIARTI000006645952  # art. L122-14-1 ABROGE 2006-01-01 → 2008-05-01
+LEGISCTA000006195622  # Sous-section 1 : Préavis et indemnité compensatrice de préavis.
+LEGISCTA000006189443  # Section 1 : Préavis et indemnité de licenciement
+LEGISCTA000006177860  # Chapitre IV : Conséquences du licenciement
+LEGISCTA000006160710  # Titre III : Rupture du contrat de travail à durée indéterminée
+LEGISCTA000006145393  # Livre II : Le contrat de travail
+LEGISCTA000006132321  # Première partie : Les relations individuelles de travail
+LEGISCTA000006112874  # Partie législative
+LEGISCTA000018537572  # Section 1 : Indemnité de licenciement
+LEGISCTA000018537574  # Chapitre IV : Conséquences du licenciement
+LEGISCTA000018537734  # Titre III : Rupture du contrat de travail à durée indéterminée
+LEGISCTA000018537950  # Livre II : Le contrat de travail
+LEGISCTA000018538094  # Première partie : Les relations individuelles de travail
+LEGISCTA000018464861  # Partie réglementaire
+LEGISCTA000006184537  # Sous-section 1 : Résiliation du contrat
+LEGISCTA000006169991  # Section 2 : Résiliation du contrat de travail à durée indéterminée
+LEGISCTA000006153998  # Chapitre II : REGLES PROPRES AU CONTRAT DE TRAVAIL
+LEGISCTA000006139774  # Titre II : Contrat de travail
+LEGISCTA000006123870  # Livre Ier : Conventions relatives au travail
+LEGISCTA000006101375  # Partie législative ancienne
+
+# Ancien code pénal (1810, entièrement abrogé) : art. 1
+LEGITEXT000006071029
+LEGIARTI000006490596  # art. 1 ABROGE 1810-02-22 → 1994-03-01
+LEGISCTA000006119345  # Dispositions préliminaires.
+
+# Constitution du 4 octobre 1958 : art. 49 (3 versions)
+LEGITEXT000006071194
+LEGIARTI000006527528  # art. 49 MODIFIE 1958-10-05 → 1995-08-05
+LEGIARTI000006527529  # art. 49 MODIFIE 1995-08-05 → 2009-03-01
+LEGIARTI000019241062  # art. 49 VIGUEUR 2009-03-01 → 2999-01-01
+LEGISCTA000006095825  # Titre V : Des rapports entre le Parlement et le Gouvernement
+
+# Loi n° 96-542 du 19 juin 1996 : art. 19-2 (VIGUEUR_DIFF au 2029-01-01)
+LEGITEXT000005621204
+LEGIARTI000052847618  # art. 19-2 VIGUEUR_DIFF 2029-01-01 → 2999-01-01
+LEGISCTA000047859547  # Titre Ier bis : Dispositions applicables aux substances chimiques non classifiées
+
+# Arrêté du 30 décembre 1981 : art. 1 (contient un tableau)
+LEGITEXT000006069698
+LEGIARTI000006326873  # art. 1 VIGUEUR 1981-12-31 → 2999-01-01
+LEGISCTA000006147726  # CONTRATS DE PRETS DISPENSES DE LA DECLARATION PREVUE A L'ARTICLE 49 B DE L'ANNEXE III AU CODE GENERAL DES IMPOTS.
+LEGISCTA000006134296  # DISPOSITIONS COMMUNES A L'IMPOT SUR LE REVENU ET A L'IMPOT SUR LES SOCIETES
+LEGISCTA000006114940  # IMPOTS DIRECTS
+LEGISCTA000006084841  # ASSIETTE ET LIQUIDATION DE L'IMPOT
+
+# Décret n° 2023-588 du 11 juillet 2023 : art. 8
+LEGITEXT000047817427
+LEGIARTI000047817446  # art. 8 VIGUEUR 2024-07-13 → 2999-01-01

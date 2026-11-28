@@ -150,7 +150,12 @@ def test_toc_of_tnc_uses_the_version_in_force(legi_store):
 
 def test_codes(legi_store):
     codes = legi_store.codes()
-    assert [(c.cid, c.title, c.nature, c.state) for c in codes] == [(CODE_CIVIL, "Code civil", "CODE", "VIGUEUR")]
+    assert [(c.cid, c.title, c.nature, c.state) for c in codes] == [
+        (CODE_CIVIL, "Code civil", "CODE", "VIGUEUR"),
+        ("LEGITEXT000006072050", "Code du travail", "CODE", "VIGUEUR"),
+        ("LEGITEXT000006071029", "Code pénal", "CODE", "ABROGE"),  # code pénal de 1810
+        ("LEGITEXT000006070719", "Code pénal", "CODE", "VIGUEUR"),
+    ]
 
 
 def test_section_with_ancestors(legi_store):
