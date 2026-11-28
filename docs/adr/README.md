@@ -10,3 +10,4 @@ Format court : contexte, décision, alternatives écartées, conséquences. Une 
 | [0004](0004-reutilisation-legi-py.md) | Réutilisation de legi.py, isolé derrière un module interne | accepté |
 | [0005](0005-import-fonds-hors-legi.md) | Import des fonds hors LEGI et modèle commun | accepté |
 | [0006](0006-index-apres-import.md) | Index et index plein texte construits après chaque import | accepté |
+| [0007](0007-image-et-procedure-airgap.md) | Image de production et procédure airgap | accepté |

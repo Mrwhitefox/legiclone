@@ -12,6 +12,12 @@ Projet en démarrage : voir [docs/ROADMAP.md](docs/ROADMAP.md).
 Les données proviennent de l'open data de la DILA (Licence Ouverte 2.0). Elles ne sont pas stockées dans ce dépôt :
 chaque déploiement les télécharge depuis la DILA (côté connecté) puis les transfère dans l'environnement airgappé.
 
+## Installation hors ligne
+
+Voir [docs/INSTALL.md](docs/INSTALL.md). En résumé :
+- côté connecté : `scripts/airgap-export.sh` (image Docker) et `docker compose --profile connected run --rm sync` (bundle signé des archives DILA) ;
+- côté airgappé : `docker load`, `docker compose --profile airgap run --rm import bundle /bundles/…`, puis `docker compose up -d app`.
+
 ## API REST
 
 `python -m legiclone serve` (options `--db`, `--fts`, `--host`, `--port`) sert l'API (`/api/legi/…`), le serveur MCP (`/mcp`) et le site web (`/`) sur `http://127.0.0.1:8000`.

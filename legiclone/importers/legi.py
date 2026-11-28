@@ -62,6 +62,14 @@ def run_legi_py(db_path, tarballs_dir, quiet=False):
         raise LegiImportError(f"legi.py a échoué (code {result.returncode}). {detail}".strip())
 
 
+def download_legi(tarballs_dir):
+    """Download the missing LEGI archives from the DILA server (connected side only, `sync`)."""
+    os.makedirs(tarballs_dir, exist_ok=True)
+    result = subprocess.run([sys.executable, "-m", "legi.download", str(tarballs_dir)])
+    if result.returncode != 0:
+        raise LegiImportError(f"Téléchargement des archives LEGI impossible (code {result.returncode}).")
+
+
 def check_schema(conn):
     """Check that the database is one LegiClone knows how to serve, and return its corpus info."""
     try:

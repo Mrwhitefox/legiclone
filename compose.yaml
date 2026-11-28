@@ -1,6 +1,20 @@
+# Services LegiClone (ADR 0007). Le répertoire de données est ./data (variable LEGICLONE_DATA pour en changer).
+#   dev    : développement, dépôt monté sur /app        docker compose run --rm dev python -m pytest
+#   app    : site web, API REST et MCP (production)     docker compose up -d app
+#   import : vérifie et importe un bundle (airgap)      docker compose run --rm import bundle /bundles/legiclone-bundle-AAAAMMJJ
+#   sync   : télécharge et signe un bundle (connecté)   docker compose run --rm sync
+# Seul sync a accès au réseau.
+
+x-prod: &prod
+  image: legiclone:${LEGICLONE_VERSION:-0.1.0}
+  pull_policy: never
+  user: "${UID:-1000}:${GID:-1000}"
+
 services:
   dev:
-    build: .
+    build:
+      context: .
+      target: dev
     image: legiclone-dev
     working_dir: /app
     volumes:
@@ -9,3 +23,42 @@ services:
     user: "${UID:-1000}:${GID:-1000}"
     # aucun appel réseau à l'exécution (CLAUDE.md)
     network_mode: none
+
+  app:
+    <<: *prod
+    build:
+      context: .
+      target: prod
+      args:
+        LEGICLONE_VERSION: ${LEGICLONE_VERSION:-0.1.0}
+    volumes:
+      - ${LEGICLONE_DATA:-./data}:/data:ro
+    ports:
+      - "${LEGICLONE_PORT:-127.0.0.1:8000}:8000"
+    restart: unless-stopped
+
+  import:
+    <<: *prod
+    profiles: [airgap]
+    network_mode: none
+    entrypoint: ["python", "-m", "legiclone", "import"]
+    command: ["--help"]
+    volumes:
+      - ${LEGICLONE_DATA:-./data}:/data
+      - ${LEGICLONE_BUNDLES:-./bundles}:/bundles:ro
+      - ${LEGICLONE_KEYS:-./keys}:/keys:ro
+    environment:
+      LEGICLONE_ALLOWED_SIGNERS: /keys/allowed_signers
+    healthcheck:
+      disable: true
+
+  sync:
+    <<: *prod
+    profiles: [connected]
+    entrypoint: ["python", "-m", "legiclone", "sync"]
+    command: ["--key", "/keys/legiclone_sign"]
+    volumes:
+      - ${LEGICLONE_DATA:-./data}:/data
+      - ${LEGICLONE_KEYS:-./keys}:/keys:ro
+    healthcheck:
+      disable: true

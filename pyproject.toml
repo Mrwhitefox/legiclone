@@ -1,6 +1,6 @@
 [project]
 name = "legiclone"
-version = "0.0.0"
+version = "0.1.0"
 description = "Miroir hors ligne des fonds open data de la DILA"
 requires-python = ">=3.14"
 license = "EUPL-1.2"

@@ -24,9 +24,10 @@ Import → noyau (requêtes « à une date ») → API REST → page web minimal
 ## Étape 3 — Serveur MCP ✅
 Adaptateur fin au-dessus du noyau, servi en HTTP.
 
-## Étape 4 — Docker et procédure airgap
+## Étape 4 — Docker et procédure airgap ✅
 Commandes `sync` (côté connecté) et `import` (côté airgappé), `docker save` / `docker load`,
 test du `docker compose` sans réseau, documentation d'installation.
+Fait : `docs/INSTALL.md`, ADR 0007, `scripts/airgap-test.sh` (procédure complète sans réseau), `scripts/airgap-export.sh`.
 
 ## Étape 5 — Fonds JORF, CASS, JADE et CONSTIT
 Un import par fonds (selon l'ADR 5), documentation du modèle de données de chaque fonds,

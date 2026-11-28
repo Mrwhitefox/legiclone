@@ -13,3 +13,8 @@ __pycache__/
 
 # Claude Code : réglages personnels
 .claude/settings.local.json
+
+# Kits d'installation, bundles et clés de signature : jamais dans git (docs/INSTALL.md)
+dist/
+bundles/
+keys/
