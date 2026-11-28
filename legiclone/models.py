@@ -117,3 +117,27 @@ class TextHit:
     state_inferred: bool
     valid_from: str | None
     valid_until: str | None
+
+
+@dataclass(frozen=True)
+class SectionRef:
+    """A section among the ancestors of another one."""
+
+    id: str  # LEGISCTA…
+    num: str | None  # short label, e.g. "Livre III"
+    title: str | None  # heading, e.g. "Livre III : Des différentes manières…"
+
+
+@dataclass(frozen=True)
+class Section:
+    """A section of a text at a given date, with its parent sections (root first)."""
+
+    id: str  # LEGISCTA…
+    cid: str
+    num: str | None
+    title: str | None
+    state: str | None
+    state_inferred: bool
+    valid_from: str | None
+    valid_until: str | None
+    ancestors: tuple[SectionRef, ...]  # from the first level of the text down to the direct parent

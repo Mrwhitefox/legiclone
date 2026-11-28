@@ -26,3 +26,7 @@ anyio==4.16.0
 uvicorn==0.55.0
 click==8.5.1
 h11==0.16.0
+
+# Pages web (ADR 0003) : gabarits Jinja2, rendu côté serveur.
+Jinja2==3.1.6
+MarkupSafe==3.0.4

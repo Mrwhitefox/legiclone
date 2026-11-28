@@ -1,0 +1,12 @@
+{% macro validity(o) -%}
+<span class="state state-{{ (o.state or 'inconnu')|lower }}">{{ o.state|state }}{% if o.state_inferred %} (déduit des dates){% endif %}</span>
+<span class="dates">{% if o.valid_from %}du {{ o.valid_from }}{% else %}début inconnu{% endif %}
+{%- if o.valid_until %} au {{ o.valid_until }}{% else %}, sans date de fin{% endif %}</span>
+{%- endmacro %}
+
+{% macro id(value) -%}<code class="id">{{ value }}</code>{%- endmacro %}
+
+{% macro date_field(at) -%}
+<label>Date de vigueur <input type="date" name="date" value="{{ at or '' }}"></label>
+<small>Vide : aujourd'hui.</small>
+{%- endmacro %}

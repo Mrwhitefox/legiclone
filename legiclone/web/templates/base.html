@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} — LegiClone</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="/">LegiClone</a>
+  <form class="quick" action="/recherche" method="get" role="search">
+    <input type="search" name="q" value="{{ q or '' }}" placeholder="Rechercher dans les articles" aria-label="Recherche">
+    <button>Rechercher</button>
+  </form>
+</header>
+<main>
+{% block main %}{% endblock %}
+</main>
+<footer>
+  Source : {{ corpus.source }}. Miroir hors ligne, lecture seule — seule la publication officielle fait foi.
+</footer>
+</body>
+</html>

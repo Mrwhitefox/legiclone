@@ -147,6 +147,32 @@ def test_toc_of_tnc_uses_the_version_in_force(legi_store):
     assert legi_store.toc(LOI_70_1208, at="2023-01-01") == []
 
 
+
+def test_codes(legi_store):
+    codes = legi_store.codes()
+    assert [(c.cid, c.title, c.nature, c.state) for c in codes] == [(CODE_CIVIL, "Code civil", "CODE", "VIGUEUR")]
+
+
+def test_section_with_ancestors(legi_store):
+    s = legi_store.section(CHAPITRE_1ER, "2020-01-01")
+    assert (s.cid, s.num, s.title) == (CODE_CIVIL, "Chapitre Ier",
+                                       "Chapitre Ier : La responsabilité extracontractuelle en général")
+    assert (s.state, s.valid_from, s.valid_until) == ("VIGUEUR", "2016-10-01", None)
+    assert [(a.id, a.num) for a in s.ancestors] == [
+        ("LEGISCTA000006090271", "Livre III"), ("LEGISCTA000032040794", "Titre III"),
+        ("LEGISCTA000032021486", "Sous-titre II"),
+    ]
+    assert s.ancestors[0].title == "Livre III : Des différentes manières dont on acquiert la propriété"
+
+
+def test_section_at_date(legi_store):
+    assert legi_store.section("LEGISCTA000006090271", "2020-01-01").ancestors == ()  # first level
+    assert legi_store.section(CHAPITRE_1ER, "2010-01-01") is None  # created in 2016
+    old = legi_store.section("LEGISCTA000006091447", "2005-01-01")
+    assert (old.state, old.valid_until) == ("ABROGE", "2006-03-24")
+    assert legi_store.section("LEGISCTA000006091447", "2010-01-01") is None
+    assert legi_store.section("LEGISCTA000000000000") is None
+
 # Links
 
 def test_links_of_article_1240(legi_store):

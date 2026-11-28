@@ -1,6 +1,7 @@
 """REST API: a thin FastAPI adapter over the core (ADR 0003).
 
 Every response, errors included, is an envelope carrying the DILA source and the corpus date.
+The web pages (`legiclone.web`) are served by the same app; outside `/api`, errors are HTML pages.
 No interactive documentation: Swagger UI and ReDoc would load their assets from a CDN. The OpenAPI
 schema stays available at `/api/openapi.json`.
 """
@@ -14,8 +15,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from legiclone.models import Article, ArticleHit, ArticleVersion, Link, Text, TextHit, TocEntry
+from legiclone.models import Article, ArticleHit, ArticleVersion, Link, Section, Text, TextHit, TocEntry
 from legiclone.store.legi import MAX_LIMIT, LegiStore, SearchUnavailable
+from legiclone.web import mount_web, render_error
 
 PREFIX = "/api/legi"
 
@@ -59,7 +61,9 @@ def create_app(db_path, fts_path=None):
     def envelope(data):
         return {"source": corpus.source, "corpus_date": corpus.corpus_date, "data": data}
 
-    def error(status, message):
+    def error(status, message, request=None):
+        if request is not None and not request.url.path.startswith("/api"):
+            return render_error(request, status, message)
         return JSONResponse(
             {"source": corpus.source, "corpus_date": corpus.corpus_date, "error": message}, status_code=status
         )
@@ -87,20 +91,23 @@ def create_app(db_path, fts_path=None):
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):
-        return error(exc.status_code, exc.detail if isinstance(exc.detail, str) else "Erreur.")
+        detail = exc.detail if isinstance(exc.detail, str) else "Erreur."
+        if exc.status_code == 404 and detail == "Not Found":
+            detail = "Page introuvable."
+        return error(exc.status_code, detail, request)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
         details = "; ".join(f"{e['loc'][-1]} : {e['msg']}" for e in exc.errors())
-        return error(422, f"Paramètre invalide ({details}).")
+        return error(422, f"Paramètre invalide ({details}).", request)
 
     @app.exception_handler(ValueError)
     async def value_error(request: Request, exc: ValueError):
-        return error(422, str(exc))
+        return error(422, str(exc), request)
 
     @app.exception_handler(SearchUnavailable)
     async def search_unavailable(request: Request, exc: SearchUnavailable):
-        return error(503, f"Recherche indisponible : {exc}")
+        return error(503, f"Recherche indisponible : {exc}", request)
 
     # Corpus
 
@@ -152,6 +159,18 @@ def create_app(db_path, fts_path=None):
     ):
         return envelope([asdict(e) for e in store.toc(cid, parent, at)])
 
+    @app.get(f"{PREFIX}/codes", response_model=Envelope[list[Text]],
+             summary="Liste de tous les codes, quel que soit leur état, triés par titre")
+    def get_codes():
+        return envelope([asdict(t) for t in store.codes()])
+
+    # Sections
+
+    @app.get(f"{PREFIX}/sections/{{section_id}}", response_model=Envelope[Section],
+             summary="Section (LEGISCTA…) à une date, avec ses sections parentes (du premier niveau au parent direct)")
+    def get_section(section_id: str, at: DateParam = None):
+        return found(store.section(section_id, at), "Section en vigueur à cette date")
+
     # Links
 
     @app.get(f"{PREFIX}/links/{{object_id}}", response_model=Envelope[list[Link]],
@@ -177,4 +196,5 @@ def create_app(db_path, fts_path=None):
                      limit: Limit = 20, offset: Offset = 0):
         return envelope([asdict(h) for h in store.search_texts(q, nature, state, at, limit, offset)])
 
+    mount_web(app)
     return app

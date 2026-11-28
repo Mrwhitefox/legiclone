@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import validity, id, date_field %}
+{% block title %}{{ text.title or text.cid }}{% endblock %}
+{% block main %}
+<h1>{{ text.title or text.cid }}</h1>
+{% if text.full_title and text.full_title != text.title %}<p class="full-title">{{ text.full_title }}</p>{% endif %}
+<dl class="meta">
+  <dt>Identifiant</dt><dd>{{ id(text.cid) }}{% if text.id != text.cid %} — version {{ id(text.id) }}{% endif %}</dd>
+  {% if text.nature %}<dt>Nature</dt><dd>{{ text.nature }}{% if text.num %} n° {{ text.num }}{% endif %}</dd>{% endif %}
+  {% if text.nor %}<dt>NOR</dt><dd>{{ text.nor }}</dd>{% endif %}
+  {% if text.text_date %}<dt>Date de signature</dt><dd>{{ text.text_date }}</dd>{% endif %}
+  {% if text.publication_date %}<dt>Publication</dt><dd>{{ text.publication_date }}</dd>{% endif %}
+  <dt>Version</dt><dd>{{ validity(text) }}</dd>
+</dl>
+
+<form class="inline" action="/textes/{{ text.cid|path }}" method="get">
+  {% if section %}<input type="hidden" name="section" value="{{ section.id }}">{% endif %}
+  {{ date_field(at) }} <button>Afficher</button>
+</form>
+
+{% if section %}
+<nav class="crumbs" aria-label="Position dans le sommaire">
+  <a href="/textes/{{ text.cid|path }}{{ qs(date=at) }}">Sommaire</a>
+  {% for a in section.ancestors %} › <a href="/textes/{{ text.cid|path }}{{ qs(date=at, section=a.id) }}">{{ a.num or a.title or a.id }}</a>{% endfor %}
+</nav>
+<h2>{{ section.title or section.num or section.id }}</h2>
+<p class="meta">{{ id(section.id) }} {{ validity(section) }}</p>
+{% else %}
+<h2>Sommaire</h2>
+{% endif %}
+{% if toc %}
+<ul class="toc">
+{% for e in toc %}
+  {% if e.kind == 'section' %}
+  <li class="section"><a href="/textes/{{ text.cid|path }}{{ qs(date=at, section=e.id) }}">{{ e.title or e.id }}</a></li>
+  {% else %}
+  <li class="article"><a href="/textes/{{ text.cid|path }}/articles/{{ e.num|path }}{{ qs(date=at) }}">Article {{ e.num }}</a>
+    <span class="meta">{{ id(e.id) }} {{ validity(e) }}</span></li>
+  {% endif %}
+{% endfor %}
+</ul>
+{% else %}<p>Aucune entrée en vigueur à cette date.</p>{% endif %}
+{% endblock %}

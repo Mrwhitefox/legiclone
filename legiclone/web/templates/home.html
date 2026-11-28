@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import date_field, id, validity %}
+{% block title %}Accueil{% endblock %}
+{% block main %}
+<h1>LegiClone</h1>
+<p>Miroir hors ligne du fonds {{ corpus.fonds }} (open data de la DILA), corpus du {{ corpus.corpus_date }}.</p>
+
+<form class="search" action="/recherche" method="get">
+  <p><label>Rechercher <input type="search" name="q" required placeholder="dommage autrui, &quot;force majeure&quot;…"></label></p>
+  <p>
+    <label><input type="radio" name="type" value="articles" checked> dans les articles</label>
+    <label><input type="radio" name="type" value="textes"> dans les titres des textes</label>
+  </p>
+  <p>{{ date_field(None) }}</p>
+  <p><button>Rechercher</button></p>
+</form>
+{% if not search_available %}<p class="warning">Recherche plein texte indisponible : index absent ou périmé.</p>{% endif %}
+
+<h2>Codes en vigueur</h2>
+{% if codes_in_force %}
+<ul class="codes">
+{% for c in codes_in_force %}
+  <li><a href="/textes/{{ c.cid|path }}">{{ c.title or c.cid }}</a> {{ id(c.cid) }}</li>
+{% endfor %}
+</ul>
+{% else %}<p>Aucun code en vigueur dans ce corpus.</p>{% endif %}
+{% if other_codes %}
+<details>
+  <summary>Codes abrogés ou d'état inconnu ({{ other_codes|length }})</summary>
+  <ul class="codes">
+  {% for c in other_codes %}
+    <li><a href="/textes/{{ c.cid|path }}{{ qs(date=c.valid_from) }}">{{ c.title or c.cid }}</a> {{ id(c.cid) }} {{ validity(c) }}</li>
+  {% endfor %}
+  </ul>
+</details>
+{% endif %}
+<p>Tout autre texte s'ouvre par son identifiant : <code>/textes/LEGITEXT…</code> ou <code>/textes/JORFTEXT…</code> ;
+un article par <code>/articles/LEGIARTI…</code>.</p>
+{% endblock %}

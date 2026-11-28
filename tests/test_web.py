@@ -1,0 +1,112 @@
+import re
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+import legiclone.web
+from legiclone.api import create_app
+
+CODE_CIVIL = "LEGITEXT000006070721"
+ART_1240 = "LEGIARTI000032041571"
+ART_1242_OLD = "LEGIARTI000006437058"
+CHAPITRE_1ER = "LEGISCTA000032021488"
+SOURCE = "DILA, fonds LEGI (open data Légifrance), corpus du 2026-11-16"
+REMOTE = re.compile(r"https?://|//[a-z0-9.-]+\.[a-z]{2,}/", re.I)
+
+
+@pytest.fixture(scope="module")
+def client(legi_import):
+    with TestClient(create_app(legi_import[0], legi_import[1])) as c:
+        yield c
+
+
+def page(client, url, status=200, **params):
+    r = client.get(url, params=params)
+    assert r.status_code == status, r.text
+    assert r.headers["content-type"].startswith("text/html")
+    assert "default-src 'none'" in r.headers["content-security-policy"]
+    # Every page quotes the source and the corpus date, and loads nothing remote.
+    assert SOURCE in r.text
+    assert not REMOTE.search(r.text), REMOTE.search(r.text)
+    return r.text
+
+
+def test_home_lists_codes(client):
+    html = page(client, "/")
+    assert 'action="/recherche"' in html
+    assert f'href="/textes/{CODE_CIVIL}">Code civil</a>' in html
+
+
+def test_section_breadcrumb(client):
+    html = page(client, f"/textes/{CODE_CIVIL}", date="2020-01-01", section=CHAPITRE_1ER)
+    assert "La responsabilité extracontractuelle en général" in html
+    for ancestor in ("LEGISCTA000006090271", "LEGISCTA000032040794", "LEGISCTA000032021486"):
+        assert f"section={ancestor}" in html
+    assert "Livre III</a>" in html and "Sous-titre II</a>" in html
+    page(client, f"/textes/{CODE_CIVIL}", 404, date="2010-01-01", section=CHAPITRE_1ER)
+
+
+def test_article_breadcrumb(client):
+    html = page(client, f"/articles/{ART_1240}")
+    assert f"section={CHAPITRE_1ER}" in html and "Chapitre Ier</a>" in html
+
+
+def test_article_at_date(client):
+    html = page(client, f"/textes/{CODE_CIVIL}/articles/1240", date="2020-01-01")
+    assert ART_1240 in html and "Tout fait quelconque de l&#39;homme" in html
+    assert "En vigueur" in html and "du 2016-10-01" in html and "sans date de fin" in html
+    assert "Code civil" in html and "LEGIARTI000006438819" in html  # link (concordance)
+
+
+def test_article_history(client):
+    html = page(client, f"/articles/{ART_1242_OLD}")
+    assert html.count('href="/articles/LEGIARTI') >= 2  # the two other versions
+    assert "LEGIARTI000051786000" in html
+
+
+def test_text_and_toc(client):
+    html = page(client, f"/textes/{CODE_CIVIL}", date="2020-01-01")
+    assert "section=LEGISCTA" in html
+    html = page(client, f"/textes/{CODE_CIVIL}", date="2020-01-01", section=CHAPITRE_1ER)
+    assert f'/textes/{CODE_CIVIL}/articles/1240?date=2020-01-01' in html
+
+
+def test_search(client):
+    html = page(client, "/recherche", q="dommage autrui", date="2020-01-01")
+    assert ART_1240 in html and "<mark>" in html
+    html = page(client, "/recherche", q="civil", type="textes")
+    assert f"/textes/{CODE_CIVIL}" in html
+    assert "Recherche vide" in page(client, "/recherche", q='""')
+
+
+def test_html_is_escaped(client):
+    html = page(client, "/recherche", q="<script>x</script>")
+    assert "<script>" not in html and "&lt;script&gt;" in html
+
+
+def test_errors_are_html(client):
+    assert "introuvable" in page(client, "/articles/LEGIARTI000000000000", 404)
+    assert "non en vigueur" in page(client, f"/textes/{CODE_CIVIL}/articles/1240", 404, date="1700-01-01")
+    assert "Date invalide" in page(client, f"/textes/{CODE_CIVIL}", 422, date="2020-02-30")
+    assert "introuvable" in page(client, "/nope", 404)
+    # The API keeps its JSON errors.
+    assert client.get("/api/legi/nope").json()["error"]
+
+
+def test_search_unavailable(legi_import):
+    with TestClient(create_app(legi_import[0])) as c:
+        assert "indisponible" in page(c, "/recherche", 503, q="dommage")
+
+
+def test_static_css(client):
+    r = client.get("/static/style.css")
+    assert r.status_code == 200 and "text/css" in r.headers["content-type"]
+
+
+def test_no_remote_resource_in_package():
+    """No template or static file references a remote resource (ADR 0003)."""
+    files = [f for f in Path(legiclone.web.__file__).parent.rglob("*") if f.is_file() and f.suffix != ".pyc"]
+    assert any(f.suffix == ".css" for f in files) and any(f.suffix == ".html" for f in files)
+    for f in files:
+        assert not REMOTE.search(f.read_text(encoding="utf-8")), f

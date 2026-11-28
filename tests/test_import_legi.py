@@ -1,3 +1,4 @@
+import re
 import shutil
 import sqlite3
 
@@ -52,13 +53,21 @@ D = "'2020-01-01'"
         ("lc_textes_versions_cid",
          f"SELECT id FROM textes_versions WHERE cid = 'X' AND date_debut <= {D} AND date_fin > {D}"
          " ORDER BY date_debut DESC LIMIT 1"),
+        ("lc_sommaires_element",
+         f"SELECT s.cid FROM sommaires s LEFT JOIN sections sec ON sec.id = s.element"
+         f" WHERE s.element = 'X' AND s.debut <= {D} AND s.fin > {D} ORDER BY s.debut DESC LIMIT 1"),
+        ("lc_textes_versions_codes", "SELECT id FROM textes_versions WHERE nature = 'CODE' ORDER BY titre"),
     ],
 )
 def test_queries_use_their_index(legi_db, index, sql):
     """Each `lc_*` index serves the matching query of `legiclone.store.legi` (ADR 0006)."""
     plan = " ".join(r[3] for r in legi_db.execute("EXPLAIN QUERY PLAN " + sql))
-    assert f"USING INDEX {index} " in plan or f"USING COVERING INDEX {index} " in plan, plan
-    assert "SCAN" not in plan.replace("SCAN CONSTANT ROW", ""), plan
+    assert re.search(rf"USING (COVERING )?INDEX {index}\b", plan), plan
+    rest = plan.replace("SCAN CONSTANT ROW", "")
+    if " WHERE " in LEGI_INDEXES[index]:
+        # Scanning a partial index only reads its own rows (e.g. the ~100 codes): allowed.
+        rest = re.sub(rf"SCAN \w+ USING (COVERING )?INDEX {index}\b", "", rest)
+    assert "SCAN" not in rest, plan
 
 
 def _search(fts_db, query):

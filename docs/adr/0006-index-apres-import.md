@@ -25,7 +25,10 @@ Par ailleurs, aucun index plein texte n'existe. legi.py ne crée pas ces index, 
   - `lc_liens_src_reversed (src_id) WHERE _reversed` : liens dont l'objet est la source, mais enregistrés dans le fichier de l'autre objet ;
   - `lc_textes_versions_cid (cid, date_debut)` : version d'un texte à une date, titre d'un texte.
 
-  Ajoutés avec le noyau (2026-11-28). Le noyau (`legiclone.store.legi`) refuse d'ouvrir une base à laquelle il manque un de ces index.
+  - `lc_sommaires_element (element, debut)` : place d'une section dans l'arbre à une date, puis de ses sections parentes ;
+  - `lc_textes_versions_codes (titre) WHERE nature = 'CODE'` : liste des codes, sans parcourir toutes les versions de textes.
+
+  Ajoutés avec le noyau (2026-11-28) ; les deux derniers avec la page web (même jour). Un index partiel peut être parcouru en entier : il ne contient que ses propres lignes. Le noyau (`legiclone.store.legi`) refuse d'ouvrir une base à laquelle il manque un de ces index.
 
   Chaque index est validé par un test qui vérifie le plan de la requête correspondante (`EXPLAIN QUERY PLAN` sans `SCAN`). La liste évoluera avec les requêtes du noyau.
 - **Index plein texte FTS5 dans un fichier séparé par fonds** (`legi-fts.sqlite`, …) :

@@ -14,7 +14,7 @@ chaque déploiement les télécharge depuis la DILA (côté connecté) puis les 
 
 ## API REST
 
-`python -m legiclone serve` (options `--db`, `--fts`, `--host`, `--port`) sert l'API sur `http://127.0.0.1:8000`.
+`python -m legiclone serve` (options `--db`, `--fts`, `--host`, `--port`) sert l'API (`/api/legi/…`) et le site web (`/`) sur `http://127.0.0.1:8000`.
 Toute réponse est une enveloppe `{"source", "corpus_date", "data"}` (ou `"error"` en cas d'erreur).
 Le schéma OpenAPI est servi sur `/api/openapi.json`. Swagger UI et ReDoc sont désactivés, car ils chargent leurs ressources depuis un CDN.
 

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import validity, id, date_field %}
+{% block title %}Recherche{% if q %} : {{ q }}{% endif %}{% endblock %}
+{% block main %}
+<h1>Recherche</h1>
+<form class="search" action="/recherche" method="get">
+  <p><label>Rechercher <input type="search" name="q" value="{{ q }}" required></label></p>
+  <p>
+    <label><input type="radio" name="type" value="articles"{% if type == 'articles' %} checked{% endif %}> dans les articles</label>
+    <label><input type="radio" name="type" value="textes"{% if type == 'textes' %} checked{% endif %}> dans les titres des textes</label>
+  </p>
+  <p>{{ date_field(at) }}</p>
+  <p><button>Rechercher</button></p>
+</form>
+
+{% if error %}<p class="warning">{{ error }}</p>
+{% elif q and not hits %}<p>Aucun résultat{% if page > 1 %} sur cette page{% endif %}.</p>
+{% elif hits %}
+<ol class="hits" start="{{ (page - 1) * 20 + 1 }}">
+{% for h in hits %}
+  <li>
+  {% if type == 'textes' %}
+    <a href="/textes/{{ h.cid|path }}{{ qs(date=at) }}">{{ h.title }}</a>
+    <div class="meta">{{ id(h.id) }} {{ validity(h) }}</div>
+  {% else %}
+    <a href="/articles/{{ h.id|path }}">Article {{ h.num or '(sans numéro)' }}{% if h.text_title %} — {{ h.text_title }}{% endif %}</a>
+    <div class="meta">{{ id(h.id) }} {{ validity(h) }}</div>
+    <p class="excerpt">{{ h.excerpt|excerpt }}</p>
+  {% endif %}
+  </li>
+{% endfor %}
+</ol>
+<nav class="pages">
+  {% if page > 1 %}<a href="/recherche{{ qs(q=q, type=type, date=at, page=page - 1) }}">← Page précédente</a>{% endif %}
+  {% if has_next %}<a href="/recherche{{ qs(q=q, type=type, date=at, page=page + 1) }}">Page suivante →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

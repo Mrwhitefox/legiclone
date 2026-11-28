@@ -6,11 +6,12 @@ an empty `etat` is inferred from the dates, HTML becomes plain text, `_*` column
 
 import re
 import sqlite3
+import unicodedata
 from datetime import date as Date
 
 from legiclone.importers.legi import FTS_SCHEMA_VERSION, LEGI_INDEXES, LegiImportError, check_schema
 from legiclone.models import (
-    Article, ArticleHit, ArticleVersion, Link, TextHit, Text, TocEntry,
+    Article, ArticleHit, ArticleVersion, Link, Section, SectionRef, TextHit, Text, TocEntry,
 )
 from legiclone.text import html_to_text
 
@@ -130,6 +131,50 @@ class LegiStore:
             (cid, at, at),
         ).fetchone()
         return self._text(row) if row else None
+
+    def codes(self):
+        """All codes (nature `CODE`), whatever their state, sorted by title."""
+        rows = self._db.execute(f"SELECT {_TEXT_COLS} FROM textes_versions WHERE nature = 'CODE' ORDER BY titre")
+        return sorted((self._text(r) for r in rows), key=lambda t: _sort_key(t.title or t.cid))
+
+    def section(self, section_id, at=None):
+        """The section `section_id` (LEGISCTA…) in force at date `at`, with its parent sections, or None.
+
+        The tree is the dated one of `sommaires`: a section's place may change from one date to another.
+        """
+        at = _iso(at)
+        row = self._section_row(section_id, at)
+        if row is None:
+            return None
+        cid, parent, num, title, etat, debut, fin = row
+        ancestors, seen = [], {section_id}
+        while parent and parent not in seen:  # `seen` guards against a cycle in the data
+            seen.add(parent)
+            parent_row = self._section_row(parent, at)
+            if parent_row is None:
+                # Parent not dated in `sommaires` at that date: fall back on the undated `sections` table.
+                fallback = self._db.execute("SELECT titre_ta, parent FROM sections WHERE id = ?", (parent,)).fetchone()
+                p_title, p_parent = fallback or (None, None)
+                ancestors.append(SectionRef(parent, None, _strip(p_title)))
+                parent = p_parent or None
+            else:
+                ancestors.append(SectionRef(parent, parent_row[2], parent_row[3]))
+                parent = parent_row[1]
+        return Section(section_id, cid, num, title, *self._validity(etat, debut, fin), tuple(reversed(ancestors)))
+
+    def _section_row(self, section_id, at):
+        """(cid, parent, num, title, etat, debut, fin) of the place of `section_id` in force at `at`, or None."""
+        row = self._db.execute(
+            "SELECT s.cid, s.parent, s.num, sec.titre_ta, s.etat, s.debut, s.fin"
+            "  FROM sommaires s LEFT JOIN sections sec ON sec.id = s.element"
+            "  WHERE s.element = ? AND s.debut <= ? AND s.fin > ?"
+            "  ORDER BY s.debut DESC LIMIT 1",
+            (section_id, at, at),
+        ).fetchone()
+        if row is None:
+            return None
+        cid, parent, num, title, etat, debut, fin = row
+        return cid, parent or None, num or None, _strip(title), etat, debut, fin
 
     def toc(self, cid, parent=None, at=None):
         """Entries of the table of contents of text `cid` in force at date `at`.
@@ -315,3 +360,12 @@ def _dila_typelien(stored):
 
 def _date_or_none(value):
     return None if value in (None, "", SENTINEL) else value
+
+
+def _strip(title):
+    return title.strip() or None if title else None
+
+
+def _sort_key(title):
+    """Sort key ignoring case and accents (« Code électoral » before « Code forestier »)."""
+    return unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().casefold()

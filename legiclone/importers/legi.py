@@ -26,6 +26,10 @@ LEGI_INDEXES = {
     "lc_liens_dst": "CREATE INDEX IF NOT EXISTS lc_liens_dst ON liens (dst_id) WHERE NOT _reversed",
     "lc_liens_src_reversed": "CREATE INDEX IF NOT EXISTS lc_liens_src_reversed ON liens (src_id) WHERE _reversed",
     "lc_textes_versions_cid": "CREATE INDEX IF NOT EXISTS lc_textes_versions_cid ON textes_versions (cid, date_debut)",
+    "lc_sommaires_element": "CREATE INDEX IF NOT EXISTS lc_sommaires_element ON sommaires (element, debut)",
+    "lc_textes_versions_codes": (
+        "CREATE INDEX IF NOT EXISTS lc_textes_versions_codes ON textes_versions (titre) WHERE nature = 'CODE'"
+    ),
 }
 
 _FTS_TOKENIZER = "unicode61 remove_diacritics 2"

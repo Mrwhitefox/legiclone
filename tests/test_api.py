@@ -115,3 +115,17 @@ def test_openapi_local_and_no_remote_docs(client):
     # Swagger UI and ReDoc would load their assets from a CDN (ADR 0003).
     assert client.get("/docs").status_code == 404
     assert client.get("/redoc").status_code == 404
+
+
+def test_codes(client):
+    codes = get(client, "/api/legi/codes")
+    assert [(c["cid"], c["title"], c["state"]) for c in codes] == [(CODE_CIVIL, "Code civil", "VIGUEUR")]
+
+
+def test_section(client):
+    s = get(client, f"/api/legi/sections/{CHAPITRE_1ER}", date="2020-01-01")
+    assert (s["cid"], s["num"], s["valid_from"]) == (CODE_CIVIL, "Chapitre Ier", "2016-10-01")
+    assert [a["num"] for a in s["ancestors"]] == ["Livre III", "Titre III", "Sous-titre II"]
+    assert set(s["ancestors"][0]) == {"id", "num", "title"}
+    assert "introuvable" in get(client, f"/api/legi/sections/{CHAPITRE_1ER}", 404, date="2010-01-01")
+    get(client, f"/api/legi/sections/{CHAPITRE_1ER}", 422, date="2020-13-01")

@@ -1,0 +1,40 @@
+/* Polices système uniquement : aucune police distante. */
+:root {
+  --fg: #1d1d1f; --muted: #5f6368; --bg: #fff; --line: #dadce0; --accent: #1a4f9c; --mark: #fff1a8;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --fg: #e8eaed; --muted: #a0a4a8; --bg: #17181a; --line: #3c4043; --accent: #8ab4f8; --mark: #5c4d00; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg); background: var(--bg); }
+header, main, footer { max-width: 52rem; margin: 0 auto; padding: 0 1rem; }
+header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; padding-block: .8rem; border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; font-size: 1.2rem; text-decoration: none; color: var(--fg); }
+footer { margin-top: 3rem; padding-block: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
+a { color: var(--accent); }
+h1 { font-size: 1.6rem; line-height: 1.25; }
+input, button { font: inherit; }
+input[type=search] { min-width: 18rem; padding: .3rem .5rem; }
+.quick input[type=search] { min-width: 14rem; }
+small, .meta, .dates, .crumbs, .full-title { color: var(--muted); }
+.id { font-size: .85em; }
+.state { font-weight: 600; }
+.state-vigueur { color: #1e7d32; }
+.state-abroge, .state-annule, .state-perime { color: #b3261e; }
+dl.meta { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; }
+dl.meta dt { font-weight: 600; color: var(--fg); }
+dl.meta dd { margin: 0; }
+form.inline { margin: 1rem 0; }
+.article-text { white-space: pre-line; margin: 1.5rem 0; }
+.note { font-size: .92rem; border-left: 3px solid var(--line); padding-left: 1rem; }
+.hits li, .toc li, .history li { margin-bottom: .6rem; }
+.toc { list-style: none; padding-left: 0; }
+.toc .section a { font-weight: 600; }
+.history .current { font-weight: 600; }
+.excerpt { margin: .2rem 0 0; }
+mark { background: var(--mark); color: inherit; }
+.warning { padding: .5rem .8rem; border: 1px solid #b3261e; }
+table.links { border-collapse: collapse; width: 100%; font-size: .92rem; }
+table.links th, table.links td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.pages { display: flex; gap: 1.5rem; margin: 1rem 0; }

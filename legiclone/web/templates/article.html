@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import validity, id, date_field %}
+{% block title %}Article {{ article.num or article.id }}{% if article.text_title %} — {{ article.text_title }}{% endif %}{% endblock %}
+{% block main %}
+<nav class="crumbs" aria-label="Position dans le texte"><a href="/textes/{{ article.cid|path }}{{ qs(date=at) }}">{{ article.text_title or article.cid }}</a>
+{%- if section %}{% for a in section.ancestors + (section,) %} › <a href="/textes/{{ article.cid|path }}{{ qs(date=section_at, section=a.id) }}">{{ a.num or a.title or a.id }}</a>{% endfor %}{% endif %}</nav>
+<h1>Article {{ article.num or '(sans numéro)' }}</h1>
+<dl class="meta">
+  <dt>Identifiant</dt><dd>{{ id(article.id) }}</dd>
+  <dt>Version</dt><dd>{{ validity(article) }}</dd>
+</dl>
+
+{% if article.num %}
+<form class="inline" action="/textes/{{ article.cid|path }}/articles/{{ article.num|path }}" method="get">
+  {{ date_field(at) }} <button>Afficher la version en vigueur</button>
+</form>
+{% endif %}
+
+<div class="article-text">{{ article.text }}</div>
+{% if article.note %}<h2>Nota</h2><div class="article-text note">{{ article.note }}</div>{% endif %}
+
+{% if history|length > 1 %}
+<h2>Versions</h2>
+<ol class="history">
+{% for v in history %}
+  <li{% if v.id == article.id %} class="current"{% endif %}>
+    {% if v.id == article.id %}{{ id(v.id) }}{% else %}<a href="/articles/{{ v.id|path }}">{{ id(v.id) }}</a>{% endif %}
+    {{ validity(v) }}</li>
+{% endfor %}
+</ol>
+{% endif %}
+
+{% if links %}
+<h2>Liens</h2>
+<table class="links">
+  <thead><tr><th>Sens</th><th>Type</th><th>Objet lié</th></tr></thead>
+  <tbody>
+  {% for l in links %}
+  <tr>
+    <td>{{ 'vers' if l.direction == 'source' else 'depuis' }}</td>
+    <td>{{ l.link_type }}</td>
+    <td>
+      {% if l.other_id and l.other_id.startswith('LEGIARTI') %}<a href="/articles/{{ l.other_id|path }}">{{ l.other_title or l.other_id }}</a>
+      {% elif l.other_cid %}<a href="/textes/{{ l.other_cid|path }}">{{ l.other_title or l.other_cid }}</a>
+      {% else %}{{ l.other_title or '' }}{% endif %}
+      {% if l.other_id %}{{ id(l.other_id) }}{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

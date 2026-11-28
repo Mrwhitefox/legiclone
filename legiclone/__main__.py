@@ -17,7 +17,7 @@ def main(argv=None):
     legi.add_argument("--db", default="data/legi.sqlite")
     legi.add_argument("--tarballs", default="data/tarballs")
     legi.add_argument("--fts", default="data/legi-fts.sqlite")
-    serve = sub.add_parser("serve", help="servir l'API REST")
+    serve = sub.add_parser("serve", help="servir l'API REST et le site web")
     serve.add_argument("--db", default="data/legi.sqlite")
     serve.add_argument("--fts", default="data/legi-fts.sqlite")
     serve.add_argument("--host", default="127.0.0.1")
