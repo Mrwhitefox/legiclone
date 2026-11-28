@@ -17,7 +17,7 @@ def main(argv=None):
     legi.add_argument("--db", default="data/legi.sqlite")
     legi.add_argument("--tarballs", default="data/tarballs")
     legi.add_argument("--fts", default="data/legi-fts.sqlite")
-    serve = sub.add_parser("serve", help="servir l'API REST et le site web")
+    serve = sub.add_parser("serve", help="servir le site web, l'API REST et le serveur MCP")
     serve.add_argument("--db", default="data/legi.sqlite")
     serve.add_argument("--fts", default="data/legi-fts.sqlite")
     serve.add_argument("--host", default="127.0.0.1")
@@ -44,7 +44,7 @@ def _serve(args):
     from legiclone.api import create_app
 
     try:
-        app = create_app(args.db, args.fts)
+        app = create_app(args.db, args.fts, args.host)
     except (LegiImportError, sqlite3.Error) as e:
         print(f"Corpus inutilisable ({args.db}) : {e}", file=sys.stderr)
         return 1

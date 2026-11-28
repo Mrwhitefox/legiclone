@@ -31,5 +31,5 @@ Deux interfaces : web (humains), API REST + serveur MCP (IA). Feuille de route :
 - Tests : `docker compose run --rm dev python -m pytest`
 - Import LEGI complet (legi.py + index `lc_*` + plein texte) : `docker compose run --rm dev python -m legiclone import legi`
   (écrit dans `data/legi.sqlite` et `data/legi-fts.sqlite`).
-- API REST et site web : `docker compose run --rm dev python -m legiclone serve` (lit `data/legi.sqlite` et `data/legi-fts.sqlite`).
+- Site web, API REST et serveur MCP (`/mcp`) : `docker compose run --rm dev python -m legiclone serve` (lit `data/legi.sqlite` et `data/legi-fts.sqlite`).
 - Régénérer la fixture LEGI : `docker compose run --rm dev python scripts/make_legi_fixture.py`

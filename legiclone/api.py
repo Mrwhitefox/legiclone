@@ -1,4 +1,4 @@
-"""REST API: a thin FastAPI adapter over the core (ADR 0003).
+"""REST API: a thin FastAPI adapter over the core (ADR 0003), with the MCP server (`legiclone.mcp`) at `/mcp`.
 
 Every response, errors included, is an envelope carrying the DILA source and the corpus date.
 The web pages (`legiclone.web`) are served by the same app; outside `/api`, errors are HTML pages.
@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from legiclone.mcp import create_mcp, mcp_routes
 from legiclone.models import Article, ArticleHit, ArticleVersion, Link, Section, Text, TextHit, TocEntry
 from legiclone.store.legi import MAX_LIMIT, LegiStore, SearchUnavailable
 from legiclone.web import mount_web, render_error
@@ -53,10 +54,14 @@ class Corpus(BaseModel):
     search_available: bool
 
 
-def create_app(db_path, fts_path=None):
-    """The API over the LEGI corpus at `db_path` (and its full-text index at `fts_path`)."""
+def create_app(db_path, fts_path=None, host="127.0.0.1"):
+    """The API over the LEGI corpus at `db_path` (and its full-text index at `fts_path`).
+
+    The MCP server is served at `/mcp`. `host` is the address served (see `mcp_routes`).
+    """
     store = LegiStore(db_path, fts_path)
     corpus = store.corpus
+    mcp = create_mcp(store)
 
     def envelope(data):
         return {"source": corpus.source, "corpus_date": corpus.corpus_date, "data": data}
@@ -74,8 +79,11 @@ def create_app(db_path, fts_path=None):
         return envelope(asdict(obj))
 
     async def lifespan(app):
-        yield
-        store.close()
+        try:
+            async with mcp.session_manager.run():
+                yield
+        finally:
+            store.close()
 
     app = FastAPI(
         title="LegiClone",
@@ -196,5 +204,6 @@ def create_app(db_path, fts_path=None):
                      limit: Limit = 20, offset: Offset = 0):
         return envelope([asdict(h) for h in store.search_texts(q, nature, state, at, limit, offset)])
 
+    app.router.routes.extend(mcp_routes(mcp, host))
     mount_web(app)
     return app

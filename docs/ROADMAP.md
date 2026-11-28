@@ -21,7 +21,7 @@
 LEGI seul, pour valider la chaîne complète avant d'ajouter les autres fonds.
 Import → noyau (requêtes « à une date ») → API REST → page web minimale sans CDN → tests sur fixtures.
 
-## Étape 3 — Serveur MCP
+## Étape 3 — Serveur MCP ✅
 Adaptateur fin au-dessus du noyau, servi en HTTP.
 
 ## Étape 4 — Docker et procédure airgap
