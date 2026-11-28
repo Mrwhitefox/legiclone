@@ -42,4 +42,9 @@ Par ailleurs, aucun index plein texte n'existe. legi.py ne crée pas ces index, 
 - L'import dure plus longtemps (création des index et reconstruction FTS), et il faut prévoir de l'espace disque pour le fichier temporaire.
 - Le texte nettoyé est stocké en double (base + FTS). Ce coût disque est accepté en échange d'extraits (`snippet`) directement exploitables.
 - Le nettoyage HTML est partagé entre l'affichage, l'IA et l'indexation (module du noyau), ce qui garantit que la recherche porte sur le texte présenté.
-- Durée et taille sont à mesurer sur le corpus complet à l'étape 2.
+- **Mesures du 2026-11-28** (corpus du 2026-11-23, sans nouvelle archive à appliquer, conteneur `dev`) :
+  - import complet `python -m legiclone import legi` : **17 min**, essentiellement la création des index et la reconstruction du FTS ;
+  - `legi.sqlite` avec ses index `lc_*` : 5,4 Gio. `legi-fts.sqlite` : 3,3 Gio (1 835 392 articles, 155 057 textes) ;
+  - article à une date, enfants d'une section, liens entrants : environ 1 ms, avec utilisation des index `lc_*` ;
+  - recherche plein texte (20 premiers résultats) : 3 ms pour deux termes rares, **280 ms** pour un terme très fréquent (`responsabilite`).
+    Ce temps reste acceptable, mais il faudra le surveiller quand les filtres seront ajoutés.
