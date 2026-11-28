@@ -1,0 +1,12 @@
+# Décisions d'architecture
+
+Format court : contexte, décision, alternatives écartées, conséquences. Une décision acceptée ne se modifie pas : on la remplace par un nouvel ADR.
+
+| N° | Décision | Statut |
+|---|---|---|
+| [0001](0001-corpus-hors-git-et-bundle.md) | Corpus hors git et format du bundle | accepté |
+| [0002](0002-stockage-sqlite-fts5.md) | Stockage : SQLite et FTS5 | accepté |
+| [0003](0003-stack-python.md) | Stack applicative : Python | accepté |
+| [0004](0004-reutilisation-legi-py.md) | Réutilisation de legi.py, isolé derrière un module interne | accepté |
+| [0005](0005-import-fonds-hors-legi.md) | Import des fonds hors LEGI et modèle commun | accepté |
+| [0006](0006-index-apres-import.md) | Index et index plein texte construits après chaque import | accepté |

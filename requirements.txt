@@ -1,0 +1,12 @@
+# Versions figées, reprises de l'ancien venv (legi.py 0.6 et ses dépendances)
+legi==0.6
+appdirs==1.4.4
+hunspell==0.5.5
+libarchive-c==5.3
+lxml==6.1.3
+requests==2.34.2
+tqdm==4.70.1
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.20
+urllib3==2.8.0
