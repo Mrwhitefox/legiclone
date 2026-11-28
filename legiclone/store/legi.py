@@ -69,6 +69,11 @@ class LegiStore:
                 if self._fts is None:
                     fts.close()
 
+    @property
+    def search_available(self):
+        """True if the full-text index is present and matches the corpus."""
+        return self._fts is not None
+
     def close(self):
         self._db.close()
         if self._fts is not None:
