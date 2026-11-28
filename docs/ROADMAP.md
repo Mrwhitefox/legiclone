@@ -30,8 +30,32 @@ test du `docker compose` sans réseau, documentation d'installation.
 Fait : `docs/INSTALL.md`, ADR 0007, `scripts/airgap-test.sh` (procédure complète sans réseau), `scripts/airgap-export.sh`.
 
 ## Étape 5 — Fonds JORF, CASS, JADE et CONSTIT
-Un import par fonds (selon l'ADR 5), documentation du modèle de données de chaque fonds,
-puis extension du noyau, de l'API, du MCP et du web. Pour la jurisprudence : recherche et lecture par identifiant.
+Selon l'ADR 0005. Une sous-étape = une ou deux sessions, en mode plan.
+Pour la jurisprudence : recherche et lecture par identifiant (ni « à une date », ni historique).
+
+### 5.1 Socle commun (Sonnet)
+Modèle commun `Document` (ADR 0005) ; noyau, API, MCP et web multi-fonds, LEGI restant le seul fonds branché.
+*Terminé quand* tous les tests LEGI passent et que chaque réponse indique le fonds et la date du corpus de ce fonds.
+
+### 5.2 CONSTIT — premier fonds de décisions
+Petit fonds à la structure simple : valide le modèle « décision » à moindre coût.
+
+### 5.3 CASS, puis 5.4 JADE
+Décisions de justice : réutilisent l'essentiel de l'importeur et du modèle de 5.2.
+
+### 5.5 JORF — en dernier
+Proche de LEGI (articles, sections) mais sans consolidation, et le plus volumineux.
+
+### Procédure pour chaque fonds (skill `/nouveau-fonds <FONDS>`)
+1. Fixture : extrait d'une archive globale + un delta, script de régénération, `tests/fixtures/README.md`.
+2. Exploration de la structure XML avec le sous-agent `xml-explorer` (Haiku).
+3. Section du fonds dans `docs/data-model.md`, préfixes d'identifiants vérifiés.
+4. Importeur `legiclone.importers.<fonds>` et ses tests : archive globale, deltas, suppressions.
+5. Index plein texte du fonds (ADR 0006).
+6. Branchement dans le noyau, l'API, le MCP et le web ; mise à jour du README.
+
+*Terminé quand* les tests passent, l'import complet du fonds réussit sur les vraies archives,
+et le fonds est consultable et cherchable par le web, l'API et le MCP.
 
 ## Étape 6 — Intégration continue et publication
 - Chaque PR : linter + tests.
