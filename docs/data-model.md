@@ -203,6 +203,8 @@ SELECT typelien, src_id FROM liens WHERE dst_id = :id AND _reversed;
 
 - **Performance** : `articles` n'a pas d'index sur `(cid, num)` ni sur `section`, et `liens` n'en a pas sur `dst_id` pour les liens non inversés. La lecture d'un article à une date, prévue pour la première version, passe aujourd'hui par un parcours complet de la table (`SCAN articles`). Il faudra proposer dans un ADR des index propres à LegiClone, à créer après chaque import.
 - **`etat` NULL** sur 243 k articles de TNC (surtout de type `ENTIEREMENT_MODIF`) : dans ce cas, l'état se déduit des dates de vigueur.
+  Attention : sur certains de ces articles, les **deux** dates valent `2999-01-01` (exemple : loi n° 70-1208, `JORFTEXT000000874448`,
+  présente dans les fixtures). L'état ne peut alors pas être déduit et doit être présenté comme inconnu.
 - **`cid` JORFTEXT** : pour un TNC, l'identifiant à présenter à l'utilisateur est celui du texte (`cid`). Le `LEGITEXT` d'une version précise s'obtient par `textes_versions` filtrée sur les dates.
 - **Recherche plein texte** : aucun index FTS n'existe. Il faudra en construire un séparément (décision à prendre dans un ADR).
 - **Traçabilité** : chaque réponse doit mentionner la source DILA et `db_meta.last_update`, et chaque résultat doit porter son `id`, son `etat` et ses dates de vigueur (`date_debut`, `date_fin`, avec la sentinelle masquée).

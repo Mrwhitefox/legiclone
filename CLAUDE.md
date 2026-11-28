@@ -22,11 +22,13 @@ Deux interfaces : web (humains), API REST + serveur MCP (IA). Feuille de route :
   figés dans `requirements.txt`. Le dépôt est monté sur `/app`, sans réseau. Jamais de Python ni de venv sur l'hôte.
   - Construire l'image : `docker compose build dev` (après toute modification de `requirements.txt` ou du `Dockerfile`).
   - Lancer une commande : `docker compose run --rm dev python …`
-  - Import LEGI : `docker compose run --rm dev python -m legi.tar2sqlite data/legi.sqlite data/tarballs`
-- legi.py ne remplit une base vide qu'à partir d'une archive dont le nom contient `legi_global_` : pour importer
-  la fixture (un delta), la copier sous ce nom dans un répertoire temporaire du conteneur.
+- legi.py ne remplit une base vide qu'à partir d'une archive dont le nom contient `legi_global_`.
+  Les fixtures (`tests/fixtures/README.md`) fournissent un échantillon global et un delta.
 - Pas de `sqlite3` en ligne de commande : utiliser le module Python `sqlite3` (dans le conteneur).
 - Ne jamais lancer de commande avec `sudo`.
 
 ## Commandes
-- Tests : (à compléter)
+- Tests : `docker compose run --rm dev python -m pytest`
+- Import LEGI complet (legi.py + index `lc_*` + plein texte) : `docker compose run --rm dev python -m legiclone import legi`
+  (écrit dans `data/legi.sqlite` et `data/legi-fts.sqlite`).
+- Régénérer la fixture LEGI : `docker compose run --rm dev python scripts/make_legi_fixture.py`
