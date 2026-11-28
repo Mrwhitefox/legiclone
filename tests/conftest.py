@@ -41,3 +41,11 @@ def fts_db(legi_import):
     conn = sqlite3.connect(f"file:{legi_import[1]}?mode=ro", uri=True)
     yield conn
     conn.close()
+
+
+@pytest.fixture
+def legi_store(legi_import):
+    from legiclone.store.legi import LegiStore
+
+    with LegiStore(legi_import[0], legi_import[1]) as store:
+        yield store

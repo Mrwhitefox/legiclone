@@ -30,18 +30,35 @@ def test_lc_indexes_present(legi_db):
     assert set(LEGI_INDEXES) <= names
 
 
+D = "'2020-01-01'"
+
+
 @pytest.mark.parametrize(
-    "sql",
+    "index, sql",
     [
-        "SELECT id FROM articles WHERE cid = 'X' AND num = '1' AND date_debut <= '2020-01-01' AND date_fin > '2020-01-01'",
-        "SELECT id FROM articles WHERE section = 'X'",
-        "SELECT element FROM sommaires WHERE parent = 'X' AND debut <= '2020-01-01' AND fin > '2020-01-01'",
-        "SELECT src_id FROM liens WHERE dst_id = 'X' AND NOT _reversed",
+        ("lc_articles_cid_num",
+         f"SELECT id FROM articles WHERE cid = 'X' AND num = '1' AND date_debut <= {D} AND date_fin > {D}"
+         " ORDER BY date_debut DESC LIMIT 1"),
+        ("lc_articles_section", "SELECT id FROM articles WHERE section = 'X'"),
+        ("lc_sommaires_parent",
+         f"SELECT s.element FROM sommaires s LEFT JOIN sections sec ON sec.id = s.element"
+         f" WHERE s.cid = 'X' AND s.parent = 'Y' AND s.debut <= {D} AND s.fin > {D} ORDER BY s.position"),
+        ("lc_sommaires_root",
+         f"SELECT s.element FROM sommaires s LEFT JOIN sections sec ON sec.id = s.element"
+         f" WHERE s.cid = 'X' AND s.parent IS NULL AND s._source = 'struct/X' AND s.debut <= {D} AND s.fin > {D}"
+         " ORDER BY s.position"),
+        ("lc_liens_dst", "SELECT src_id FROM liens WHERE dst_id = 'X' AND NOT _reversed"),
+        ("lc_liens_src_reversed", "SELECT dst_id FROM liens WHERE src_id = 'X' AND _reversed"),
+        ("lc_textes_versions_cid",
+         f"SELECT id FROM textes_versions WHERE cid = 'X' AND date_debut <= {D} AND date_fin > {D}"
+         " ORDER BY date_debut DESC LIMIT 1"),
     ],
 )
-def test_queries_use_an_index(legi_db, sql):
+def test_queries_use_their_index(legi_db, index, sql):
+    """Each `lc_*` index serves the matching query of `legiclone.store.legi` (ADR 0006)."""
     plan = " ".join(r[3] for r in legi_db.execute("EXPLAIN QUERY PLAN " + sql))
-    assert "SCAN" not in plan, plan
+    assert f"USING INDEX {index} " in plan or f"USING COVERING INDEX {index} " in plan, plan
+    assert "SCAN" not in plan.replace("SCAN CONSTANT ROW", ""), plan
 
 
 def _search(fts_db, query):

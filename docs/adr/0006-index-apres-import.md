@@ -20,7 +20,12 @@ Par ailleurs, aucun index plein texte n'existe. legi.py ne crée pas ces index, 
   - `lc_articles_cid_num (cid, num, date_debut)` ;
   - `lc_articles_section (section)` ;
   - `lc_sommaires_parent (parent, debut)` ;
-  - `lc_liens_dst (dst_id) WHERE NOT _reversed`.
+  - `lc_sommaires_root (cid, debut) WHERE parent IS NULL` : premier niveau du sommaire d'un texte, sans parcourir les racines de tous les textes ;
+  - `lc_liens_dst (dst_id) WHERE NOT _reversed` ;
+  - `lc_liens_src_reversed (src_id) WHERE _reversed` : liens dont l'objet est la source, mais enregistrés dans le fichier de l'autre objet ;
+  - `lc_textes_versions_cid (cid, date_debut)` : version d'un texte à une date, titre d'un texte.
+
+  Ajoutés avec le noyau (2026-11-28). Le noyau (`legiclone.store.legi`) refuse d'ouvrir une base à laquelle il manque un de ces index.
 
   Chaque index est validé par un test qui vérifie le plan de la requête correspondante (`EXPLAIN QUERY PLAN` sans `SCAN`). La liste évoluera avec les requêtes du noyau.
 - **Index plein texte FTS5 dans un fichier séparé par fonds** (`legi-fts.sqlite`, …) :
@@ -48,3 +53,6 @@ Par ailleurs, aucun index plein texte n'existe. legi.py ne crée pas ces index, 
   - article à une date, enfants d'une section, liens entrants : environ 1 ms, avec utilisation des index `lc_*` ;
   - recherche plein texte (20 premiers résultats) : 3 ms pour deux termes rares, **280 ms** pour un terme très fréquent (`responsabilite`).
     Ce temps reste acceptable, mais il faudra le surveiller quand les filtres seront ajoutés.
+  - **Noyau `legiclone.store.legi`**, après ajout des index `lc_sommaires_root`, `lc_liens_src_reversed` et `lc_textes_versions_cid`
+    (cache froid / chaud) : article à une date 1,5 / 0,2 ms ; sommaire racine du Code civil 2,5 / 0,1 ms (33 s sans index) ;
+    liens de l'art. 1240 2,5 / 0,2 ms (10 s sans index) ; recherche d'articles `responsabilite` filtrée à une date 1,1 s / 82 ms.

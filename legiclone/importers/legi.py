@@ -8,9 +8,9 @@ import os
 import sqlite3
 import subprocess
 import sys
-from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from legiclone.models import CorpusInfo
 from legiclone.text import html_to_text
 
 FONDS = "LEGI"
@@ -22,7 +22,10 @@ LEGI_INDEXES = {
     "lc_articles_cid_num": "CREATE INDEX IF NOT EXISTS lc_articles_cid_num ON articles (cid, num, date_debut)",
     "lc_articles_section": "CREATE INDEX IF NOT EXISTS lc_articles_section ON articles (section)",
     "lc_sommaires_parent": "CREATE INDEX IF NOT EXISTS lc_sommaires_parent ON sommaires (parent, debut)",
+    "lc_sommaires_root": "CREATE INDEX IF NOT EXISTS lc_sommaires_root ON sommaires (cid, debut) WHERE parent IS NULL",
     "lc_liens_dst": "CREATE INDEX IF NOT EXISTS lc_liens_dst ON liens (dst_id) WHERE NOT _reversed",
+    "lc_liens_src_reversed": "CREATE INDEX IF NOT EXISTS lc_liens_src_reversed ON liens (src_id) WHERE _reversed",
+    "lc_textes_versions_cid": "CREATE INDEX IF NOT EXISTS lc_textes_versions_cid ON textes_versions (cid, date_debut)",
 }
 
 _FTS_TOKENIZER = "unicode61 remove_diacritics 2"
@@ -44,19 +47,6 @@ _BATCH_SIZE = 5000
 
 class LegiImportError(Exception):
     """The LEGI import failed or produced a database LegiClone cannot serve."""
-
-
-@dataclass(frozen=True)
-class CorpusInfo:
-    fonds: str
-    last_update: str  # DILA export timestamp, `AAAAMMJJ-HHMMSS`
-    schema_version: int
-
-    @property
-    def corpus_date(self):
-        """Corpus date to display, `AAAA-MM-JJ`."""
-        d = self.last_update
-        return f"{d[0:4]}-{d[4:6]}-{d[6:8]}"
 
 
 def run_legi_py(db_path, tarballs_dir, quiet=False):
