@@ -6,7 +6,7 @@
 {% if versions %}<p class="meta">Version consolidée (LEGI) :
 {% for v in versions %}
   {% if v.in_legi %}<a href="/legi/{% if v.id.startswith('LEGIARTI') %}articles/{{ v.id|path }}{% else %}textes/{{ v.cid|path }}{% endif %}">{{ id(v.id, copy=false) }}</a>
-  {{ validity(v) }} <small>(fonds LEGI, corpus du {{ v.legi_corpus_date }})</small>
+  {{ validity(v) }} <small>(fonds LEGI, corpus du {{ v.legi_corpus_date|fr_dates }})</small>
   {%- else %}{{ id(v.id) }} <small>(absente du fonds LEGI chargé)</small>{% endif %}{{ " ;" if not loop.last }}
 {% endfor %}</p>{% endif %}
 {%- endmacro %}
@@ -55,8 +55,8 @@
 {% macro text_hit(h) -%}
 <a href="/jorf/textes/{{ h.id|path }}">{{ h.title or h.id }}</a>
 <div class="meta">{{ id(h.id) }}{% if h.nature %} — {{ h.nature }}{% endif %}{% if h.num %} n° {{ h.num }}{% endif %}
-{%- if h.nor %} — NOR {{ h.nor }}{% endif %} — {% if h.publication_date %}publié le {{ h.publication_date }}{% else %}date de publication inconnue{% endif %}</div>
+{%- if h.nor %} — NOR {{ h.nor }}{% endif %} — {% if h.publication_date %}publié le {{ h.publication_date|fr_dates }}{% else %}date de publication inconnue{% endif %}</div>
 {% if h.excerpt %}<p class="excerpt">{{ h.excerpt|excerpt }}</p>{% endif %}
 {%- endmacro %}
 
-{% macro journal_title(j) -%}{{ j.title or j.id }}{% if j.date and not j.title %} du {{ j.date }}{% endif %}{%- endmacro %}
+{% macro journal_title(j) -%}{{ j.title or j.id }}{% if j.date and not j.title %} du {{ j.date|fr_dates }}{% endif %}{%- endmacro %}

@@ -28,7 +28,7 @@
 {% for s in sources if s.count or s.unavailable %}
 <section>
   <h2>{{ s.title }}{{ tab_badge(s) }}</h2>
-  <p class="meta">{{ s.store.corpus.source }}.</p>
+  <p class="meta">{{ s.store.corpus.source|fr_dates }}.</p>
   {% if s.unavailable %}<p class="warning">Recherche plein texte {{ s.store.corpus.fonds }} indisponible : index absent ou périmé.</p>
   {% else %}
   <ol class="hits">{% for h in s.hits %}<li>{{ search_hit(h, s, at) }}</li>{% endfor %}</ol>
@@ -41,7 +41,7 @@
 </div>
 {% elif not hits %}<p>Aucun résultat{% if page > 1 %} sur cette page{% endif %}.</p>
 {% else %}
-<p class="meta">Fonds {{ corpus.fonds }}, corpus du {{ corpus.corpus_date }}{% if source.dated and at %} — versions en vigueur le {{ at }}{% endif %}.</p>
+<p class="meta">Fonds {{ corpus.fonds }}, corpus du {{ corpus.corpus_date|fr_dates }}{% if source.dated and at %} — versions en vigueur le {{ at|fr_dates }}{% endif %}.</p>
 <ol class="hits" start="{{ (page - 1) * 20 + 1 }}"{% if next_url %} data-next="{{ next_url }}"{% endif %}>
 {% include "_hits.html" %}
 </ol>

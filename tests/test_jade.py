@@ -9,6 +9,7 @@ from test_constit import REMOTE
 from test_mcp import session
 
 SOURCE = "DILA, fonds JADE (open data Légifrance), corpus du 2026-11-28"
+WEB_SOURCE = "DILA, fonds JADE (open data Légifrance), corpus du 28/11/2026"  # dates JJ/MM/AAAA on web pages
 CE_2012 = "CETATEXT000025402136"  # ECLI, publiée (A), rapporteur public, plein contentieux
 CE_1972 = "CETATEXT000007640101"  # requêtes 82263 et 82278, CONTENU vide
 CE_1965 = "CETATEXT000007606290"  # NUMERO « 63099 ! 58711 »
@@ -195,7 +196,7 @@ def page(client, url, status=200, **params):
     r = client.get(url, params=params)
     assert r.status_code == status, r.text
     assert r.headers["content-type"].startswith("text/html")
-    assert SOURCE in r.text
+    assert WEB_SOURCE in r.text
     assert not REMOTE.search(r.text), REMOTE.search(r.text)
     return r.text
 
@@ -228,8 +229,8 @@ def test_web_search_and_home(client):
     html = page(client, "/recherche", q="permis de construire", type="jade")
     assert f"/jade/decisions/{PERMIS}" in html and "<mark>" in html
     html = client.get("/").text
-    assert "Conseil d&#39;État et juridictions administratives (JADE)</a>" in html and SOURCE in html
-    assert "Corpus du 2026-11-28" in html and 'href="/jade/decisions"' in html
+    assert "Conseil d&#39;État et juridictions administratives (JADE)</a>" in html and WEB_SOURCE in html
+    assert "Corpus du 28/11/2026" in html and 'href="/jade/decisions"' in html
 
 
 def test_web_cass_unchanged(make_full_app):

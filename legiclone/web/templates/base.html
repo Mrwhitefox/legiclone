@@ -29,9 +29,9 @@
 <footer>
   <p>
   {% if page_fonds -%}
-  Source : {{ corpus.source }}.
+  Source : {{ corpus.source|fr_dates }}.
   {%- else -%}
-  Sources : {% for c in corpora %}{{ c.source }}{{ " ; " if not loop.last else "." }}{% endfor %}
+  Sources : {% for c in corpora %}{{ c.source|fr_dates }}{{ " ; " if not loop.last else "." }}{% endfor %}
   {%- endif %} Miroir hors ligne, lecture seule — seule la publication officielle fait foi.</p>
   <p><a href="/api/openapi.json">API REST</a> · <a href="/aide/mcp">Utiliser avec une IA (MCP)</a></p>
 </footer>

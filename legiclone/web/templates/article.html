@@ -41,9 +41,9 @@
     <td>{{ 'vers' if l.direction == 'source' else 'depuis' }}</td>
     <td>{{ l.link_type }}</td>
     <td>
-      {% if l.other_id and l.other_id.startswith('LEGIARTI') %}<a href="{{ base }}/articles/{{ l.other_id|path }}">{{ l.other_title or l.other_id }}</a>
-      {% elif l.other_cid %}<a href="{{ base }}/textes/{{ l.other_cid|path }}">{{ l.other_title or l.other_cid }}</a>
-      {% else %}{{ l.other_title or '' }}{% endif %}
+      {% if l.other_id and l.other_id.startswith('LEGIARTI') %}<a href="{{ base }}/articles/{{ l.other_id|path }}">{{ (l.other_title or l.other_id)|fr_dates }}</a>
+      {% elif l.other_cid %}<a href="{{ base }}/textes/{{ l.other_cid|path }}">{{ (l.other_title or l.other_cid)|fr_dates }}</a>
+      {% else %}{{ (l.other_title or '')|fr_dates }}{% endif %}
       {% if l.other_id %}{{ id(l.other_id) }}{% endif %}
     </td>
   </tr>

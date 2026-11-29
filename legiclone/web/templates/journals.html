@@ -14,5 +14,5 @@
   {% if page > 1 %}<a href="/jorf/jo{{ qs(date=date, page=page - 1) }}">← Page précédente</a>{% endif %}
   {% if has_next %}<a href="/jorf/jo{{ qs(date=date, page=page + 1) }}">Page suivante →</a>{% endif %}
 </nav>
-{% else %}<p>Aucun numéro{% if date %} publié le {{ date }}{% endif %}.</p>{% endif %}
+{% else %}<p>Aucun numéro{% if date %} publié le {{ date|fr_dates }}{% endif %}.</p>{% endif %}
 {% endblock %}

@@ -24,6 +24,7 @@ from legiclone.store.legi import SEARCH_COUNT_CAP, SearchUnavailable
 HERE = Path(__file__).parent
 PAGE_SIZE = 20
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 MAX_SECTION_ARTICLES = 500  # beyond this, a section page shows its tree instead of the articles' text
 CSP = ("default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self';"
        " form-action 'self'; base-uri 'none'")
@@ -71,6 +72,11 @@ def _excerpt(text):
     return Markup("".join(f"<mark>{p}</mark>" if i % 2 else p for i, p in enumerate(parts)))
 
 
+def _fr_dates(text):
+    """ISO dates (AAAA-MM-JJ) in `text` → JJ/MM/AAAA, for display."""
+    return ISO_DATE.sub(r"\3/\2/\1", str(text)) if text is not None else text
+
+
 def _number(n):
     """`n` with thin spaces between thousands (« 12 345 »)."""
     return f"{n:,}".replace(",", "\u202f")
@@ -89,7 +95,7 @@ def _qs(**params):
 
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters.update(state=_state, excerpt=_excerpt, path=lambda s: quote(s, safe=""), number=_number,
-                             count=_count)
+                             count=_count, fr_dates=_fr_dates)
 templates.env.globals.update(qs=_qs)
 
 

@@ -11,8 +11,8 @@
   <dt>Identifiant</dt><dd>{{ id(text.id) }}</dd>
   {% if text.nature %}<dt>Nature</dt><dd>{{ text.nature }}{% if text.num %} n° {{ text.num }}{% endif %}</dd>{% endif %}
   {% if text.nor %}<dt>NOR</dt><dd>{{ id(text.nor) }}</dd>{% endif %}
-  {% if text.signature_date %}<dt>Date de signature</dt><dd>{{ text.signature_date }}</dd>{% endif %}
-  <dt>Publication</dt><dd>{{ text.publication_date or "date inconnue" }}{% if text.journal_title %} — {{ text.journal_title }}{% endif %}</dd>
+  {% if text.signature_date %}<dt>Date de signature</dt><dd>{{ text.signature_date|fr_dates }}</dd>{% endif %}
+  <dt>Publication</dt><dd>{{ (text.publication_date or "date inconnue")|fr_dates }}{% if text.journal_title %} — {{ text.journal_title }}{% endif %}</dd>
   {% if text.authority %}<dt>Autorité</dt><dd>{{ text.authority }}</dd>{% endif %}
   {% if text.ministry %}<dt>Ministère</dt><dd>{{ text.ministry }}</dd>{% endif %}
 </dl>

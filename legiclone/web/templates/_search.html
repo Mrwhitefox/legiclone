@@ -6,7 +6,7 @@
   {{ text_hit(h) }}
 {% elif source.type == "jorf-articles" %}
   <a href="/jorf/articles/{{ h.id|path }}">Article{% if h.num %} {{ h.num }}{% endif %}{% if h.text_title %} — {{ h.text_title }}{% endif %}</a>
-  <div class="meta">{{ id(h.id) }} — {% if h.publication_date %}publié le {{ h.publication_date }}{% else %}date de publication inconnue{% endif %}</div>
+  <div class="meta">{{ id(h.id) }} — {% if h.publication_date %}publié le {{ h.publication_date|fr_dates }}{% else %}date de publication inconnue{% endif %}</div>
   <p class="excerpt">{{ h.excerpt|excerpt }}</p>
 {% elif source.type == "textes" %}
   <a href="/legi/textes/{{ h.cid|path }}{{ qs(date=at) }}">{{ h.title }}</a>

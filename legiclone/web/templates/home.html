@@ -9,7 +9,7 @@
 {% for t in tiles %}{% set s = t.store %}
   <li class="tile">
     <h2><a href="{{ t.href }}">{{ t.name }}</a></h2>
-    <p class="tile-meta">Corpus du {{ s.corpus.corpus_date }} · {{ s.document_count()|number }} {{ s.document_label }}</p>
+    <p class="tile-meta">Corpus du {{ s.corpus.corpus_date|fr_dates }} · {{ s.document_count()|number }} {{ s.document_label }}</p>
     {% if not s.search_available %}<p><span class="badge badge-warn">Recherche plein texte indisponible : index absent ou périmé</span></p>{% endif %}
     <a href="{{ t.href }}">{{ t.link }} →</a>
   </li>

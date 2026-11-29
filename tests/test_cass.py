@@ -10,6 +10,7 @@ from test_constit import REMOTE
 from test_mcp import session
 
 SOURCE = "DILA, fonds CASS (open data Légifrance), corpus du 2026-11-25"
+WEB_SOURCE = "DILA, fonds CASS (open data Légifrance), corpus du 25/11/2026"  # dates JJ/MM/AAAA on web pages
 TC_1993 = "JURITEXT000007029338"  # Tribunal des conflits: no formation, no nature
 AVIS_2008 = "JURITEXT000019025171"  # nature AVIS, pourvoi 08-00.001
 MIXTE_2009 = "JURITEXT000021472282"  # pourvoi 08-13.643, SUITE_PROCEDURALE to a court of appeal
@@ -204,7 +205,7 @@ def page(client, url, status=200, **params):
     r = client.get(url, params=params)
     assert r.status_code == status, r.text
     assert r.headers["content-type"].startswith("text/html")
-    assert SOURCE in r.text
+    assert WEB_SOURCE in r.text
     assert not REMOTE.search(r.text), REMOTE.search(r.text)
     return r.text
 
@@ -237,12 +238,12 @@ def test_web_search_and_home(client):
     html = page(client, "/recherche", q="engagement maritime", type="cass")
     assert "/cass/decisions/JURITEXT000019425557" in html and "<mark>" in html
     html = client.get("/").text
-    assert '<a href="/cass/decisions">Cour de cassation (CASS)</a>' in html and SOURCE in html
-    assert "Corpus du 2026-11-25 · 44 décisions" in html
+    assert '<a href="/cass/decisions">Cour de cassation (CASS)</a>' in html and WEB_SOURCE in html
+    assert "Corpus du 25/11/2026 · 44 décisions" in html
 
 
 def test_web_constit_unchanged(client):
     from test_constit import DC_71_44
 
     html = client.get(f"/constit/decisions/{DC_71_44}").text
-    assert "<h1>Décision n° 71-44 DC du 1971-07-16</h1>" in html
+    assert "<h1>Décision n° 71-44 DC du 16/07/1971</h1>" in html

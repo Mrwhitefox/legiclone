@@ -10,7 +10,9 @@ from legiclone.store.constit import ConstitStore
 from test_mcp import session
 
 SOURCE = "DILA, fonds CONSTIT (open data Légifrance), corpus du 2026-11-23"
+WEB_SOURCE = "DILA, fonds CONSTIT (open data Légifrance), corpus du 23/11/2026"  # dates JJ/MM/AAAA on web pages
 LEGI_SOURCE = "DILA, fonds LEGI (open data Légifrance), corpus du 2026-11-16"
+LEGI_WEB_SOURCE = "DILA, fonds LEGI (open data Légifrance), corpus du 16/11/2026"
 DC_71_44 = "CONSTEXT000017665605"
 QPC_2010_1 = "CONSTEXT000022480064"
 AUTR_61_1 = "CONSTEXT000017665181"
@@ -198,7 +200,7 @@ def test_mcp_constit_alone(make_full_app):
 
 # Web
 
-def page(client, url, status=200, source=SOURCE, **params):
+def page(client, url, status=200, source=WEB_SOURCE, **params):
     r = client.get(url, params=params)
     assert r.status_code == status, r.text
     assert r.headers["content-type"].startswith("text/html")
@@ -209,7 +211,7 @@ def page(client, url, status=200, source=SOURCE, **params):
 
 def test_web_decision_page(client):
     html = page(client, f"/constit/decisions/{DC_71_44}")
-    assert "Décision n° 71-44 DC du 1971-07-16" in html
+    assert "Décision n° 71-44 DC du 16/07/1971" in html
     assert DC_71_44 in html and "Non conformité partielle" in html
     assert "vigueur" not in html.lower()  # a decision has no validity
     page(client, "/constit/decisions/CONSTEXT000000000000", 404)
@@ -234,8 +236,8 @@ def test_web_search_decisions(client):
 def test_web_home(client):
     html = client.get("/").text
     assert '<a href="/constit/decisions">Conseil constitutionnel (CONSTIT)</a>' in html
-    assert "Corpus du 2026-11-23 · 21 décisions" in html
-    assert SOURCE in html and LEGI_SOURCE in html
+    assert "Corpus du 23/11/2026 · 21 décisions" in html
+    assert WEB_SOURCE in html and LEGI_WEB_SOURCE in html
     assert '<ul class="latest">' not in html
 
 

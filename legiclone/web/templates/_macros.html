@@ -1,7 +1,7 @@
 {% macro validity(o) -%}
 <span class="state state-{{ (o.state or 'inconnu')|lower }}">{{ o.state|state }}{% if o.state_inferred %} (déduit des dates){% endif %}</span>
-<span class="dates">{% if o.valid_from %}du {{ o.valid_from }}{% else %}début inconnu{% endif %}
-{%- if o.valid_until %} au {{ o.valid_until }}{% else %}, sans date de fin{% endif %}</span>
+<span class="dates">{% if o.valid_from %}du {{ o.valid_from|fr_dates }}{% else %}début inconnu{% endif %}
+{%- if o.valid_until %} au {{ o.valid_until|fr_dates }}{% endif %}</span>
 {%- endmacro %}
 
 {# A DILA identifier, with a button to copy it (app.js); `copy=false` inside a link. #}
@@ -55,7 +55,7 @@
 
 {# Heading of a decision or hit: its DILA title in a "titled" fonds (CASS, JADE), else number, nature and date. #}
 {% macro decision_heading(d, titled=false) -%}
-{% if titled and d.title %}{{ d.title }}{% else %}Décision{% if d.number %} n° {{ d.number }}{% endif %}{% if d.nature %} {{ d.nature }}{% endif %}{% if d.date %} du {{ d.date }}{% else %}, date inconnue{% endif %}{% endif %}
+{% if titled and d.title %}{{ d.title }}{% else %}Décision{% if d.number %} n° {{ d.number }}{% endif %}{% if d.nature %} {{ d.nature }}{% endif %}{% if d.date %} du {{ d.date|fr_dates }}{% else %}, date inconnue{% endif %}{% endif %}
 {%- endmacro %}
 
 {# A decision in a list: heading, identifier, solution; no state, no validity (ADR 0005). #}

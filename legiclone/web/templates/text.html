@@ -10,8 +10,8 @@
   <dt>Identifiant</dt><dd>{{ id(text.cid) }}{% if text.id != text.cid %} — version {{ id(text.id) }}{% endif %}</dd>
   {% if text.nature %}<dt>Nature</dt><dd>{{ text.nature }}{% if text.num %} n° {{ text.num }}{% endif %}</dd>{% endif %}
   {% if text.nor %}<dt>NOR</dt><dd>{{ id(text.nor) }}</dd>{% endif %}
-  {% if text.text_date %}<dt>Date de signature</dt><dd>{{ text.text_date }}</dd>{% endif %}
-  {% if text.publication_date %}<dt>Publication</dt><dd>{{ text.publication_date }}</dd>{% endif %}
+  {% if text.text_date %}<dt>Date de signature</dt><dd>{{ text.text_date|fr_dates }}</dd>{% endif %}
+  {% if text.publication_date %}<dt>Publication</dt><dd>{{ text.publication_date|fr_dates }}</dd>{% endif %}
   <dt>Version</dt><dd>{{ validity(text) }}</dd>
 </dl>
 

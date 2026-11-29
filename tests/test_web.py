@@ -12,6 +12,7 @@ ART_1242_OLD = "LEGIARTI000006437058"
 CHAPITRE_1ER = "LEGISCTA000032021488"
 LOI_70_1208 = "JORFTEXT000000874448"
 SOURCE = "DILA, fonds LEGI (open data Légifrance), corpus du 2026-11-16"
+WEB_SOURCE = "DILA, fonds LEGI (open data Légifrance), corpus du 16/11/2026"  # dates JJ/MM/AAAA on web pages
 REMOTE = re.compile(r"https?://|//[a-z0-9.-]+\.[a-z]{2,}/", re.I)
 
 
@@ -27,7 +28,7 @@ def page(client, url, status=200, **params):
     assert r.headers["content-type"].startswith("text/html")
     assert "default-src 'none'" in r.headers["content-security-policy"]
     # Every page quotes the source and the corpus date, and loads nothing remote (its own address aside).
-    assert SOURCE in r.text
+    assert WEB_SOURCE in r.text
     html = r.text.replace(str(client.base_url), "")
     assert not REMOTE.search(html), REMOTE.search(html)
     return r.text
@@ -75,7 +76,7 @@ def test_article_breadcrumb(client):
 def test_article_at_date(client):
     html = page(client, f"/legi/textes/{CODE_CIVIL}/articles/1240", date="2020-01-01")
     assert ART_1240 in html and "Tout fait quelconque de l&#39;homme" in html
-    assert "En vigueur" in html and "du 2016-10-01" in html and "sans date de fin" in html
+    assert "En vigueur" in html and "du 01/10/2016" in html and " au " not in html.split("du 01/10/2016")[1][:10]
     assert "Code civil" in html and "LEGIARTI000006438819" in html  # link (concordance)
 
 
@@ -218,7 +219,7 @@ def test_errors_are_html(client):
 def test_home_lists_corpora(client):
     html = page(client, "/")
     assert '<h2><a href="/legi/codes">Codes et lois (LEGI)</a></h2>' in html
-    assert "Corpus du 2026-11-16 · 10 textes" in html
+    assert "Corpus du 16/11/2026 · 10 textes" in html
     assert '<ul class="latest">' not in html
 
 

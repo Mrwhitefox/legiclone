@@ -12,6 +12,7 @@ from test_constit import REMOTE
 from test_mcp import session
 
 SOURCE = "DILA, fonds JORF (open data Légifrance), corpus du 2026-11-29"
+WEB_SOURCE = "DILA, fonds JORF (open data Légifrance), corpus du 29/11/2026"  # dates JJ/MM/AAAA on web pages
 ARCOM = "JORFTEXT000055160377"  # décision 2026-CF-06, NOR RCAR2631668S, deux sections « Annexe »
 ARCOM_ANNEXE = "JORFSCTA000055160392"
 ARCOM_ANNEXE_ART = "JORFARTI000055160394"
@@ -253,7 +254,7 @@ def page(client, url, status=200, **params):
     r = client.get(url, params=params)
     assert r.status_code == status, r.text
     assert r.headers["content-type"].startswith("text/html")
-    assert SOURCE in r.text
+    assert WEB_SOURCE in r.text
     assert not REMOTE.search(r.text), REMOTE.search(r.text)
     return r.text
 
@@ -307,7 +308,7 @@ def test_web_search_and_site_home(client):
     html = page(client, "/recherche", q="Sancy FM", type="jorf-articles")
     assert f"/jorf/articles/{ARCOM_ANNEXE_ART}" in html and 'type="date"' not in html
     html = client.get("/").text
-    assert '<a href="/jorf">Journal officiel (JORF)</a>' in html and "Corpus du 2026-11-29" in html
+    assert '<a href="/jorf">Journal officiel (JORF)</a>' in html and "Corpus du 29/11/2026" in html
     assert "Textes et numéros du JO →" in html and '<ul class="latest">' not in html
     html = page(client, "/recherche", q="radio temporaire")
     assert 'type=jorf-articles"' in html and f"/jorf/textes/{ARCOM}" in html
