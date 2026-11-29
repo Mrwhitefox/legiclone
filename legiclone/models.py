@@ -22,9 +22,32 @@ class CorpusInfo:
         return f"{d[0:4]}-{d[4:6]}-{d[6:8]}"
 
     @property
+    def key(self):
+        """Fonds key used in URLs and file names, e.g. `legi`."""
+        return self.fonds.lower()
+
+    @property
     def source(self):
         """Source to quote in every response."""
         return f"DILA, fonds {self.fonds} (open data Légifrance), corpus du {self.corpus_date}"
+
+
+@dataclass(frozen=True)
+class Document:
+    """Summary common to every fonds (ADR 0005), whatever the kind of object.
+
+    Versioned texts (LEGI, JORF) are detailed by `Text` and `Article`; decisions (CASS, JADE, CONSTIT)
+    will have their own specialisation. `date` is the reference date: signature date of a text,
+    start of validity of an article version, date of a decision.
+    """
+
+    fonds: str  # "LEGI"…
+    id: str  # DILA identifier: LEGIARTI…, LEGITEXT…
+    kind: str  # "article", "texte", "decision"
+    title: str | None
+    nature: str | None
+    date: str | None
+    corpus_date: str
 
 
 @dataclass(frozen=True)

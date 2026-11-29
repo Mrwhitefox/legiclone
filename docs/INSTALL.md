@@ -122,7 +122,7 @@ docker compose up -d app
 - Le site web, l'API REST (`/api/legi/…`) et le serveur MCP (`/mcp`) sont servis sur `http://127.0.0.1:8000`.
 - Pour écouter sur une autre adresse : `LEGICLONE_PORT=0.0.0.0:8000`. Le contrôle d'accès relève alors du réseau, car LegiClone n'a pas d'authentification.
 - Les données sont montées en lecture seule dans le conteneur.
-- `docker compose ps` affiche l'état de santé (*healthcheck* sur `/api/legi/corpus`).
+- `docker compose ps` affiche l'état de santé (*healthcheck* sur `/api/corpus`).
 - Chaque réponse indique la source DILA et la date du corpus.
 
 ## Vérifier la procédure

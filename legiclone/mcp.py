@@ -1,7 +1,7 @@
 """MCP server: a thin adapter over the core, served over HTTP in the API's process (ADR 0003).
 
-The tools mirror the REST API. Every result is an envelope carrying the DILA source and the corpus
-date; errors quote them too. Texts are plain text (`legiclone.text`), ready for a model.
+The tools mirror the REST API. Every result is an envelope carrying the fonds, the DILA source and the
+corpus date of that fonds; errors quote the source too. Texts are plain text (`legiclone.text`), ready for a model.
 """
 
 from dataclasses import asdict
@@ -13,12 +13,17 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, ValidationError
 
-from legiclone.models import Article, ArticleHit, ArticleVersion, Link, Section, Text, TextHit, TocEntry
+from legiclone.models import Article, ArticleHit, ArticleVersion, Document, Link, Section, Text, TextHit, TocEntry
 from legiclone.store.legi import MAX_LIMIT, SearchUnavailable
 
 INSTRUCTIONS = """\
-LegiClone : miroir hors ligne du fonds LEGI de la DILA (droit français consolidé, open data Légifrance).
-Lecture seule. Chaque résultat indique la source et la date du corpus : cite-les avec l'identifiant DILA
+LegiClone : miroir hors ligne des fonds open data de la DILA (Légifrance). Lecture seule.
+Fonds chargés : {fonds}. Chaque fonds a sa propre date de corpus (`corpus_info`).
+Chaque résultat indique le fonds, la source et la date du corpus de ce fonds : cite-les avec l'identifiant DILA.
+`get_document` donne le résumé de n'importe quel document d'un fonds par son identifiant."""
+
+LEGI_INSTRUCTIONS = """\
+Fonds LEGI (droit français consolidé) : cite l'identifiant DILA
 (LEGIARTI…, LEGITEXT…, LEGISCTA…), l'état et les dates de vigueur de chaque article.
 Les codes et les textes sont désignés par leur identifiant `cid` (LEGITEXT… pour un code, JORFTEXT… sinon) :
 `list_codes` ou `search_texts` permettent de le trouver. Sans date, les outils « à une date » prennent
@@ -44,6 +49,7 @@ Offset = Annotated[int, Field(ge=0, description="Nombre de résultats à sauter 
 
 
 class Envelope[T](BaseModel):
+    fonds: str
     source: str
     corpus_date: str
     data: T
@@ -52,24 +58,33 @@ class Envelope[T](BaseModel):
 class Corpus(BaseModel):
     fonds: str
     last_update: str
+    corpus_date: str
+    source: str
     search_available: bool
 
 
+class Corpora(BaseModel):
+    data: list[Corpus]
+
+
 class _Server(MCPServer):
-    """An MCPServer whose expected errors (unknown tool, invalid arguments) quote the source too."""
+    """An MCPServer whose expected errors (unknown tool, invalid arguments) quote the sources too.
 
-    def __init__(self, source, **kwargs):
+    Errors of a fonds' tool quote the source of that fonds; other errors quote every source loaded.
+    """
+
+    def __init__(self, sources, **kwargs):
         super().__init__(**kwargs)
-        self.source = source
+        self.sources = sources
 
-    def error(self, message):
-        return ToolError(f"{message} (source : {self.source})")
+    def error(self, message, source=None):
+        return ToolError(f"{message} (source : {source or ' ; '.join(self.sources)})")
 
     async def call_tool(self, name, arguments, context=None):
         try:
             return await super().call_tool(name, arguments, context)
         except ToolError as e:
-            if isinstance(e, UnexpectedToolError) or self.source in str(e):
+            if isinstance(e, UnexpectedToolError) or any(s in str(e) for s in self.sources):
                 raise
             if isinstance(e.__cause__, ValidationError):
                 details = "; ".join(f"{err['loc'][-1]} : {err['msg']}" for err in e.__cause__.errors())
@@ -77,16 +92,57 @@ class _Server(MCPServer):
             raise self.error(str(e)) from e
 
 
-def create_mcp(store):
-    """The MCP server over `store` (LegiStore)."""
-    corpus = store.corpus
-    mcp = _Server(corpus.source, name="LegiClone", version="0.0.0", instructions=INSTRUCTIONS)
+def _envelope(store, data: Any):
+    c = store.corpus
+    return {"fonds": c.fonds, "source": c.source, "corpus_date": c.corpus_date, "data": data}
+
+
+def create_mcp(library):
+    """The MCP server over the fonds of `library` (legiclone.store.Library)."""
+    corpora = library.corpora()
+    instructions = INSTRUCTIONS.format(fonds=", ".join(c.fonds for c in corpora))
+    if library.get("legi"):
+        instructions += "\n\n" + LEGI_INSTRUCTIONS
+    mcp = _Server([c.source for c in corpora], name="LegiClone", version="0.0.0", instructions=instructions)
+    tool = mcp.tool
+
+    @tool(annotations=READ_ONLY)
+    def corpus_info() -> Corpora:
+        """Fonds chargés : pour chacun, source, date du corpus (dernière mise à jour DILA)
+        et disponibilité de la recherche."""
+        return {"data": [{"fonds": s.corpus.fonds, "last_update": s.corpus.last_update,
+                          "corpus_date": s.corpus.corpus_date, "source": s.corpus.source,
+                          "search_available": s.search_available} for s in library.stores()]}
+
+    @tool(annotations=READ_ONLY)
+    def get_document(
+        fonds: Annotated[str, Field(description=f"Fonds : {', '.join(c.fonds for c in corpora)}.")],
+        document_id: Annotated[str, Field(description="Identifiant DILA (LEGIARTI…, LEGITEXT…).")],
+    ) -> Envelope[Document]:
+        """Résumé commun d'un document par son identifiant DILA : fonds, type, titre, nature,
+        date de référence, date du corpus."""
+        store = library.get(fonds)
+        if store is None:
+            raise mcp.error(f"Fonds {fonds.upper()} non chargé.")
+        doc = store.document(document_id)
+        if doc is None:
+            raise mcp.error("Document introuvable.", store.corpus.source)
+        return _envelope(store, asdict(doc))
+
+    if legi := library.get("legi"):
+        _legi_tools(mcp, legi)
+    return mcp
+
+
+def _legi_tools(mcp, store):
+    """Tools of the LEGI fonds (versioned texts)."""
+    source = store.corpus.source
 
     def envelope(data: Any):
-        return {"source": corpus.source, "corpus_date": corpus.corpus_date, "data": data}
+        return _envelope(store, data)
 
     def fail(message):
-        raise mcp.error(message)
+        raise mcp.error(message, source)
 
     def found(obj, what):
         if obj is None:
@@ -103,12 +159,6 @@ def create_mcp(store):
             fail(str(e))
 
     tool = mcp.tool
-
-    @tool(annotations=READ_ONLY)
-    def corpus_info() -> Envelope[Corpus]:
-        """Corpus chargé : fonds, date de la dernière mise à jour DILA, disponibilité de la recherche."""
-        return envelope({"fonds": corpus.fonds, "last_update": corpus.last_update,
-                         "search_available": store.search_available})
 
     # Articles
 
@@ -186,7 +236,6 @@ def create_mcp(store):
         """Recherche plein texte dans les titres des textes (codes, lois, décrets…)."""
         return envelope([asdict(h) for h in call(store.search_texts, query, nature, state, date, limit, offset)])
 
-    return mcp
 
 
 def mcp_routes(mcp, host="127.0.0.1"):

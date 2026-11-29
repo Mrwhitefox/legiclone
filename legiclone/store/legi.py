@@ -11,7 +11,7 @@ from datetime import date as Date
 
 from legiclone.importers.legi import FTS_SCHEMA_VERSION, LEGI_INDEXES, LegiImportError, check_schema
 from legiclone.models import (
-    Article, ArticleHit, ArticleVersion, Link, Section, SectionRef, TextHit, Text, TocEntry, TocNode,
+    Article, ArticleHit, ArticleVersion, Document, Link, Section, SectionRef, TextHit, Text, TocEntry, TocNode,
 )
 from legiclone.text import html_to_text
 
@@ -85,6 +85,25 @@ class LegiStore:
 
     def __exit__(self, *exc):
         self.close()
+
+    # Common model (ADR 0005)
+
+    def document(self, document_id):
+        """Summary of an article version (LEGIARTI…) or a text version (LEGITEXT…), or None."""
+        if document_id.startswith("LEGIARTI"):
+            a = self.article(document_id)
+            if a is None:
+                return None
+            title = f"{a.text_title}, article {a.num}" if a.text_title and a.num else a.text_title or a.num
+            return Document(self.corpus.fonds, a.id, "article", title, "ARTICLE", a.valid_from,
+                            self.corpus.corpus_date)
+        if document_id.startswith("LEGITEXT"):
+            t = self.text_version(document_id)
+            if t is None:
+                return None
+            return Document(self.corpus.fonds, t.id, "texte", t.title or t.full_title, t.nature,
+                            t.text_date, self.corpus.corpus_date)
+        return None
 
     # Articles
 

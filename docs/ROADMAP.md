@@ -33,9 +33,10 @@ Fait : `docs/INSTALL.md`, ADR 0007, `scripts/airgap-test.sh` (procédure complè
 Selon l'ADR 0005. Une sous-étape = une ou deux sessions, en mode plan.
 Pour la jurisprudence : recherche et lecture par identifiant (ni « à une date », ni historique).
 
-### 5.1 Socle commun (Sonnet)
+### 5.1 Socle commun (Sonnet) ✅
 Modèle commun `Document` (ADR 0005) ; noyau, API, MCP et web multi-fonds, LEGI restant le seul fonds branché.
 *Terminé quand* tous les tests LEGI passent et que chaque réponse indique le fonds et la date du corpus de ce fonds.
+Fait : `Document` et `Library` (`legiclone.store`), enveloppe `fonds/source/corpus_date`, `/api/corpus`, `/api/{fonds}/documents/{id}`, outil MCP `get_document`, URL web préfixées par fonds (ADR 0008).
 
 ### 5.2 CONSTIT — premier fonds de décisions
 Petit fonds à la structure simple : valide le modèle « décision » à moindre coût.

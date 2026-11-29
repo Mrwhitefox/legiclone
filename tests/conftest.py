@@ -43,6 +43,24 @@ def fts_db(legi_import):
     conn.close()
 
 
+@pytest.fixture(scope="session")
+def make_app(legi_import):
+    """`make_app(fts=True, host=…)`: a new app over a new Library of the imported fixtures.
+
+    A new Library each time: the app closes it when it shuts down.
+    """
+    from legiclone.api import create_app
+    from legiclone.store import Library
+
+    def make(fts=True, **kwargs):
+        if fts:
+            library = Library.from_dir(legi_import[0].parent)
+        else:
+            library = Library.from_paths({"legi": (legi_import[0], None)})
+        return create_app(library, **kwargs)
+    return make
+
+
 @pytest.fixture
 def legi_store(legi_import):
     from legiclone.store.legi import LegiStore

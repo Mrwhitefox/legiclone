@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import validity, id, date_field %}
+{% from "_macros.html" import validity, id, date_field with context %}
 {% block title %}Recherche{% if q %} : {{ q }}{% endif %}{% endblock %}
 {% block main %}
 <h1>Recherche</h1>
@@ -20,10 +20,10 @@
 {% for h in hits %}
   <li>
   {% if type == 'textes' %}
-    <a href="/textes/{{ h.cid|path }}{{ qs(date=at) }}">{{ h.title }}</a>
+    <a href="{{ base }}/textes/{{ h.cid|path }}{{ qs(date=at) }}">{{ h.title }}</a>
     <div class="meta">{{ id(h.id) }} {{ validity(h) }}</div>
   {% else %}
-    <a href="/articles/{{ h.id|path }}">Article {{ h.num or '(sans numéro)' }}{% if h.text_title %} — {{ h.text_title }}{% endif %}</a>
+    <a href="{{ base }}/articles/{{ h.id|path }}">Article {{ h.num or '(sans numéro)' }}{% if h.text_title %} — {{ h.text_title }}{% endif %}</a>
     <div class="meta">{{ id(h.id) }} {{ validity(h) }}</div>
     <p class="excerpt">{{ h.excerpt|excerpt }}</p>
   {% endif %}

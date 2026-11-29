@@ -20,13 +20,18 @@ Voir [docs/INSTALL.md](docs/INSTALL.md). En résumé :
 
 ## API REST
 
-`python -m legiclone serve` (options `--db`, `--fts`, `--host`, `--port`) sert l'API (`/api/legi/…`), le serveur MCP (`/mcp`) et le site web (`/`) sur `http://127.0.0.1:8000`.
-Toute réponse est une enveloppe `{"source", "corpus_date", "data"}` (ou `"error"` en cas d'erreur).
+`python -m legiclone serve` (options `--data-dir`, `--db`, `--fts`, `--host`, `--port`) sert l'API (`/api/<fonds>/…`), le serveur MCP (`/mcp`) et le site web (`/`) sur `http://127.0.0.1:8000`.
+Il ouvre chaque fonds dont la base `<fonds>.sqlite` (et l'index `<fonds>-fts.sqlite`) est présente dans le répertoire de données (ADR 0008) ; pour l'instant, seul LEGI est disponible.
+Les pages web d'un fonds sont préfixées de même (`/legi/textes/{cid}`, `/legi/articles/{LEGIARTI…}`) ; les anciennes URL sans préfixe redirigent (301).
+Toute réponse d'un fonds est une enveloppe `{"fonds", "source", "corpus_date", "data"}` (ou `"error"` en cas d'erreur), avec la date du corpus **de ce fonds**.
+Hors d'un fonds (`/api/corpus`, route inconnue), chaque fonds chargé est cité avec sa source et sa date (`"data"` ou `"corpora"`).
 Le schéma OpenAPI est servi sur `/api/openapi.json`. Swagger UI et ReDoc sont désactivés, car ils chargent leurs ressources depuis un CDN.
 
 | Route | Usage |
 |---|---|
-| `GET /api/legi/corpus` | corpus chargé, date, disponibilité de la recherche |
+| `GET /api/corpus` | fonds chargés : source, date du corpus, disponibilité de la recherche |
+| `GET /api/{fonds}/documents/{id}` | résumé commun d'un document (fonds, type, titre, nature, date de référence) |
+| `GET /api/legi/corpus` | corpus LEGI chargé, date, disponibilité de la recherche |
 | `GET /api/legi/texts/{cid}/articles/{num}?date=` | article en vigueur à une date (défaut : aujourd'hui) |
 | `GET /api/legi/texts/{cid}/articles/{num}/history` | toutes les versions d'un article |
 | `GET /api/legi/articles/{LEGIARTI…}` | version d'article par identifiant |
@@ -52,7 +57,8 @@ Les outils, tous en lecture seule, reprennent l'API REST :
 
 | Outil | Rôle |
 |---|---|
-| `corpus_info` | corpus chargé, date, disponibilité de la recherche |
+| `corpus_info` | fonds chargés : source, date du corpus, disponibilité de la recherche |
+| `get_document(fonds, document_id)` | résumé commun d'un document de n'importe quel fonds |
 | `get_article_at(cid, num, date)` | article en vigueur à une date (défaut : aujourd'hui) |
 | `get_article(article_id)` | version d'article par identifiant LEGIARTI… |
 | `get_article_history(cid, num)` | toutes les versions d'un article |
@@ -64,7 +70,7 @@ Les outils, tous en lecture seule, reprennent l'API REST :
 | `search_articles(query, cid, state, date, limit, offset)` | recherche plein texte dans les articles |
 | `search_texts(query, nature, state, date, limit, offset)` | recherche dans les titres des textes |
 
-Chaque résultat est une enveloppe `{source, corpus_date, data}`. Les erreurs (introuvable, paramètre invalide,
+Chaque résultat est une enveloppe `{fonds, source, corpus_date, data}` (`corpus_info` : une entrée par fonds). Les erreurs (introuvable, paramètre invalide,
 recherche indisponible) sont des résultats d'outil en erreur dont le message cite aussi la source.
 Sur `127.0.0.1`, les en-têtes `Host` et `Origin` sont vérifiés (protection contre le *DNS rebinding*).
 Sur une autre adresse (`--host 0.0.0.0` dans Docker), le contrôle d'accès relève du réseau.

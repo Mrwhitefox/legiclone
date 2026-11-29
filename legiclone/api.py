@@ -1,6 +1,7 @@
 """REST API: a thin FastAPI adapter over the core (ADR 0003), with the MCP server (`legiclone.mcp`) at `/mcp`.
 
-Every response, errors included, is an envelope carrying the DILA source and the corpus date.
+Each fonds has its routes under `/api/<fonds>/` (ADR 0008). Every response, errors included, quotes the fonds,
+the DILA source and the corpus date of that fonds; responses about several fonds quote each of them.
 The web pages (`legiclone.web`) are served by the same app; outside `/api`, errors are HTML pages.
 No interactive documentation: Swagger UI and ReDoc would load their assets from a CDN. The OpenAPI
 schema stays available at `/api/openapi.json`.
@@ -9,18 +10,16 @@ schema stays available at `/api/openapi.json`.
 from dataclasses import asdict
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from legiclone.mcp import create_mcp, mcp_routes
-from legiclone.models import Article, ArticleHit, ArticleVersion, Link, Section, Text, TextHit, TocEntry
-from legiclone.store.legi import MAX_LIMIT, LegiStore, SearchUnavailable
+from legiclone.models import Article, ArticleHit, ArticleVersion, Document, Link, Section, Text, TextHit, TocEntry
+from legiclone.store.legi import MAX_LIMIT, SearchUnavailable
 from legiclone.web import mount_web, render_error
-
-PREFIX = "/api/legi"
 
 DateParam = Annotated[
     str | None,
@@ -35,14 +34,25 @@ SearchDateParam = Annotated[
 
 
 class Envelope[T](BaseModel):
+    fonds: str
     source: str
     corpus_date: str
     data: T
 
 
-class Error(BaseModel):
+class CorpusRef(BaseModel):
+    fonds: str
     source: str
     corpus_date: str
+
+
+class Error(BaseModel):
+    """Error under `/api/<fonds>/`: `fonds`, `source`, `corpus_date`. Elsewhere: `corpora`, one per fonds loaded."""
+
+    fonds: str | None = None
+    source: str | None = None
+    corpus_date: str | None = None
+    corpora: list[CorpusRef] | None = None
     error: str
 
 
@@ -54,36 +64,50 @@ class Corpus(BaseModel):
     search_available: bool
 
 
-def create_app(db_path, fts_path=None, host="127.0.0.1"):
-    """The API over the LEGI corpus at `db_path` (and its full-text index at `fts_path`).
+class Corpora(BaseModel):
+    data: list[Corpus]
+
+
+def _corpus_ref(corpus):
+    return {"fonds": corpus.fonds, "source": corpus.source, "corpus_date": corpus.corpus_date}
+
+
+def _corpus(store):
+    c = store.corpus
+    return {**_corpus_ref(c), "last_update": c.last_update, "search_available": store.search_available}
+
+
+def _envelope(store, data):
+    return {**_corpus_ref(store.corpus), "data": data}
+
+
+def create_app(library, host="127.0.0.1"):
+    """The API over the fonds of `library` (legiclone.store.Library), which the app closes on shutdown.
 
     The MCP server is served at `/mcp`. `host` is the address served (see `mcp_routes`).
     """
-    store = LegiStore(db_path, fts_path)
-    corpus = store.corpus
-    mcp = create_mcp(store)
+    mcp = create_mcp(library)
 
-    def envelope(data):
-        return {"source": corpus.source, "corpus_date": corpus.corpus_date, "data": data}
+    def store_of(path):
+        """The store of the fonds whose API `path` belongs to (`/api/<fonds>/…`), or None."""
+        parts = path.split("/")
+        return library.get(parts[2]) if len(parts) > 2 and parts[1] == "api" else None
 
-    def error(status, message, request=None):
-        if request is not None and not request.url.path.startswith("/api"):
+    def error(status, message, request):
+        if not request.url.path.startswith("/api"):
             return render_error(request, status, message)
-        return JSONResponse(
-            {"source": corpus.source, "corpus_date": corpus.corpus_date, "error": message}, status_code=status
-        )
-
-    def found(obj, what):
-        if obj is None:
-            raise HTTPException(404, f"{what} introuvable.")
-        return envelope(asdict(obj))
+        if store := store_of(request.url.path):
+            body = {**_corpus_ref(store.corpus), "error": message}
+        else:
+            body = {"corpora": [_corpus_ref(c) for c in library.corpora()], "error": message}
+        return JSONResponse(body, status_code=status)
 
     async def lifespan(app):
         try:
             async with mcp.session_manager.run():
                 yield
         finally:
-            store.close()
+            library.close()
 
     app = FastAPI(
         title="LegiClone",
@@ -95,7 +119,7 @@ def create_app(db_path, fts_path=None, host="127.0.0.1"):
         lifespan=lifespan,
         responses={404: {"model": Error}, 422: {"model": Error}},
     )
-    app.state.store = store
+    app.state.library = library
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):
@@ -117,29 +141,63 @@ def create_app(db_path, fts_path=None, host="127.0.0.1"):
     async def search_unavailable(request: Request, exc: SearchUnavailable):
         return error(503, f"Recherche indisponible : {exc}", request)
 
+    # Common to every fonds
+
+    @app.get("/api/corpus", response_model=Corpora, summary="Fonds chargés, avec la date de leur corpus")
+    def get_corpora():
+        return {"data": [_corpus(s) for s in library.stores()]}
+
+    @app.get("/api/{fonds}/documents/{document_id}", response_model=Envelope[Document],
+             summary="Résumé commun d'un document par identifiant DILA (LEGIARTI…, LEGITEXT…)")
+    def get_document(fonds: str, document_id: str):
+        store = library.get(fonds)
+        if store is None:
+            raise HTTPException(404, f"Fonds {fonds.upper()} non chargé.")
+        doc = store.document(document_id)
+        if doc is None:
+            raise HTTPException(404, "Document introuvable.")
+        return _envelope(store, asdict(doc))
+
+    if legi := library.get("legi"):
+        app.include_router(legi_router(legi), prefix="/api/legi")
+
+    app.router.routes.extend(mcp_routes(mcp, host))
+    mount_web(app)
+    return app
+
+
+def legi_router(store):
+    """Routes of the LEGI fonds (versioned texts), to mount under `/api/legi`."""
+    r = APIRouter()
+
+    def envelope(data):
+        return _envelope(store, data)
+
+    def found(obj, what):
+        if obj is None:
+            raise HTTPException(404, f"{what} introuvable.")
+        return envelope(asdict(obj))
+
     # Corpus
 
-    @app.get(f"{PREFIX}/corpus", response_model=Envelope[Corpus], summary="Corpus chargé")
+    @r.get("/corpus", response_model=Envelope[Corpus], summary="Corpus LEGI chargé")
     def get_corpus():
-        return envelope({
-            "fonds": corpus.fonds, "last_update": corpus.last_update, "corpus_date": corpus.corpus_date,
-            "source": corpus.source, "search_available": store.search_available,
-        })
+        return envelope(_corpus(store))
 
     # Articles
 
-    @app.get(f"{PREFIX}/articles/{{article_id}}", response_model=Envelope[Article],
-             summary="Version d'article par identifiant (LEGIARTI…)")
+    @r.get("/articles/{article_id}", response_model=Envelope[Article],
+           summary="Version d'article par identifiant (LEGIARTI…)")
     def get_article(article_id: str):
         return found(store.article(article_id), "Article")
 
-    @app.get(f"{PREFIX}/texts/{{cid}}/articles/{{num}}", response_model=Envelope[Article],
-             summary="Article d'un texte en vigueur à une date")
+    @r.get("/texts/{cid}/articles/{num}", response_model=Envelope[Article],
+           summary="Article d'un texte en vigueur à une date")
     def get_article_at(cid: str, num: str, at: DateParam = None):
         return found(store.article_at(cid, num, at), "Article en vigueur à cette date")
 
-    @app.get(f"{PREFIX}/texts/{{cid}}/articles/{{num}}/history", response_model=Envelope[list[ArticleVersion]],
-             summary="Toutes les versions d'un article, de la plus ancienne à la plus récente")
+    @r.get("/texts/{cid}/articles/{num}/history", response_model=Envelope[list[ArticleVersion]],
+           summary="Toutes les versions d'un article, de la plus ancienne à la plus récente")
     def get_article_history(cid: str, num: str):
         versions = store.article_history(cid, num)
         if not versions:
@@ -148,18 +206,18 @@ def create_app(db_path, fts_path=None, host="127.0.0.1"):
 
     # Texts
 
-    @app.get(f"{PREFIX}/texts/{{cid}}", response_model=Envelope[Text],
-             summary="Version d'un texte (LEGITEXT…, JORFTEXT…) en vigueur à une date")
+    @r.get("/texts/{cid}", response_model=Envelope[Text],
+           summary="Version d'un texte (LEGITEXT…, JORFTEXT…) en vigueur à une date")
     def get_text_at(cid: str, at: DateParam = None):
         return found(store.text_at(cid, at), "Texte en vigueur à cette date")
 
-    @app.get(f"{PREFIX}/text-versions/{{text_id}}", response_model=Envelope[Text],
-             summary="Version de texte par identifiant (LEGITEXT…)")
+    @r.get("/text-versions/{text_id}", response_model=Envelope[Text],
+           summary="Version de texte par identifiant (LEGITEXT…)")
     def get_text_version(text_id: str):
         return found(store.text_version(text_id), "Version de texte")
 
-    @app.get(f"{PREFIX}/texts/{{cid}}/toc", response_model=Envelope[list[TocEntry]],
-             summary="Sommaire d'un texte à une date, un niveau à la fois")
+    @r.get("/texts/{cid}/toc", response_model=Envelope[list[TocEntry]],
+           summary="Sommaire d'un texte à une date, un niveau à la fois")
     def get_toc(
         cid: str,
         at: DateParam = None,
@@ -167,22 +225,22 @@ def create_app(db_path, fts_path=None, host="127.0.0.1"):
     ):
         return envelope([asdict(e) for e in store.toc(cid, parent, at)])
 
-    @app.get(f"{PREFIX}/codes", response_model=Envelope[list[Text]],
-             summary="Liste de tous les codes, quel que soit leur état, triés par titre")
+    @r.get("/codes", response_model=Envelope[list[Text]],
+           summary="Liste de tous les codes, quel que soit leur état, triés par titre")
     def get_codes():
         return envelope([asdict(t) for t in store.codes()])
 
     # Sections
 
-    @app.get(f"{PREFIX}/sections/{{section_id}}", response_model=Envelope[Section],
-             summary="Section (LEGISCTA…) à une date, avec ses sections parentes (du premier niveau au parent direct)")
+    @r.get("/sections/{section_id}", response_model=Envelope[Section],
+           summary="Section (LEGISCTA…) à une date, avec ses sections parentes (du premier niveau au parent direct)")
     def get_section(section_id: str, at: DateParam = None):
         return found(store.section(section_id, at), "Section en vigueur à cette date")
 
     # Links
 
-    @app.get(f"{PREFIX}/links/{{object_id}}", response_model=Envelope[list[Link]],
-             summary="Liens d'un article ou d'une version de texte (cite, crée, modifie, abroge…)")
+    @r.get("/links/{object_id}", response_model=Envelope[list[Link]],
+           summary="Liens d'un article ou d'une version de texte (cite, crée, modifie, abroge…)")
     def get_links(object_id: str):
         return envelope([asdict(l) for l in store.links(object_id)])
 
@@ -192,18 +250,16 @@ def create_app(db_path, fts_path=None, host="127.0.0.1"):
     Offset = Annotated[int, Query(ge=0)]
     Q = Annotated[str, Query(min_length=1, description='Mots ou "expressions", tous requis.')]
 
-    @app.get(f"{PREFIX}/search/articles", response_model=Envelope[list[ArticleHit]],
-             summary="Recherche plein texte dans les articles")
+    @r.get("/search/articles", response_model=Envelope[list[ArticleHit]],
+           summary="Recherche plein texte dans les articles")
     def search_articles(q: Q, cid: str | None = None, state: str | None = None, at: SearchDateParam = None,
                         limit: Limit = 20, offset: Offset = 0):
         return envelope([asdict(h) for h in store.search_articles(q, cid, state, at, limit, offset)])
 
-    @app.get(f"{PREFIX}/search/texts", response_model=Envelope[list[TextHit]],
-             summary="Recherche plein texte dans les titres des textes")
+    @r.get("/search/texts", response_model=Envelope[list[TextHit]],
+           summary="Recherche plein texte dans les titres des textes")
     def search_texts(q: Q, nature: str | None = None, state: str | None = None, at: SearchDateParam = None,
                      limit: Limit = 20, offset: Offset = 0):
         return envelope([asdict(h) for h in store.search_texts(q, nature, state, at, limit, offset)])
 
-    app.router.routes.extend(mcp_routes(mcp, host))
-    mount_web(app)
-    return app
+    return r

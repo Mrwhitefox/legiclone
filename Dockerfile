@@ -41,6 +41,6 @@ WORKDIR /data
 VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
-  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/legi/corpus', timeout=4)"]
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/corpus', timeout=4)"]
 ENTRYPOINT ["python", "-m", "legiclone"]
 CMD ["serve", "--host", "0.0.0.0"]

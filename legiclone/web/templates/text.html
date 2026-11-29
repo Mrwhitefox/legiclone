@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import validity, id, date_field, tree, content, article_block %}
+{% from "_macros.html" import validity, id, date_field, tree, content, article_block with context %}
 {% block title %}{{ text.title or text.cid }}{% endblock %}
 {% block main %}
 <h1>{{ text.title or text.cid }}</h1>
@@ -13,15 +13,15 @@
   <dt>Version</dt><dd>{{ validity(text) }}</dd>
 </dl>
 
-<form class="inline" action="/textes/{{ text.cid|path }}" method="get">
+<form class="inline" action="{{ base }}/textes/{{ text.cid|path }}" method="get">
   {% if section %}<input type="hidden" name="section" value="{{ section.id }}">{% endif %}
   {{ date_field(at) }} <button>Afficher</button>
 </form>
 
 {% if section %}
 <nav class="crumbs" aria-label="Position dans le sommaire">
-  <a href="/textes/{{ text.cid|path }}{{ qs(date=at) }}">Sommaire</a>
-  {% for a in section.ancestors %} › <a href="/textes/{{ text.cid|path }}{{ qs(date=at, section=a.id) }}">{{ a.num or a.title or a.id }}</a>{% endfor %}
+  <a href="{{ base }}/textes/{{ text.cid|path }}{{ qs(date=at) }}">Sommaire</a>
+  {% for a in section.ancestors %} › <a href="{{ base }}/textes/{{ text.cid|path }}{{ qs(date=at, section=a.id) }}">{{ a.num or a.title or a.id }}</a>{% endfor %}
 </nav>
 <h2>{{ section.title or section.num or section.id }}</h2>
 <p class="meta">{{ id(section.id) }} {{ validity(section) }}</p>

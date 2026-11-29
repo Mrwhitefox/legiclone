@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Request
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from markupsafe import Markup, escape
 from starlette.templating import Jinja2Templates
@@ -56,11 +57,26 @@ templates.env.filters.update(state=_state, excerpt=_excerpt, path=lambda s: quot
 templates.env.globals.update(qs=_qs)
 
 
-def render(request, name, status=200, **context):
-    store = request.app.state.store
+def _legi(request):
+    return request.app.state.library.get("legi")
+
+
+def render(request, name, status=200, store=None, page_fonds=None, **context):
+    """Render template `name`. `store` is the fonds the page is about (default: from the URL, `/<fonds>/…`).
+
+    The footer quotes the source of that fonds when `page_fonds` (default: a fonds is known), else every source.
+    """
+    library = request.app.state.library
+    if store is None:
+        store = library.get(request.url.path.split("/")[1])
+    if page_fonds is None:
+        page_fonds = store is not None
     context.setdefault("at", None)
     response = templates.TemplateResponse(
-        request, name, {"corpus": store.corpus, "search_available": store.search_available, **context},
+        request, name,
+        {"corpora": library.corpora(), "corpus": store.corpus if store else None, "page_fonds": page_fonds,
+         "base": f"/{store.corpus.key}" if store else "",
+         "search_available": store.search_available if store else False, **context},
         status_code=status,
     )
     response.headers["Content-Security-Policy"] = CSP
@@ -72,7 +88,7 @@ def render_error(request, status, message):
 
 
 def mount_web(app):
-    """Add the web pages and their static files to the FastAPI `app` (whose `state.store` is set)."""
+    """Add the web pages and their static files to the FastAPI `app` (whose `state.library` is set)."""
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.include_router(_router())
 
@@ -82,13 +98,22 @@ def _router():
 
     @r.get("/")
     def home(request: Request):
-        codes = request.app.state.store.codes()
-        return render(request, "home.html", codes_in_force=[c for c in codes if c.state == "VIGUEUR"],
+        store = _legi(request)
+        codes = store.codes() if store else []
+        return render(request, "home.html", store=store, page_fonds=False,
+                      codes_in_force=[c for c in codes if c.state == "VIGUEUR"],
                       other_codes=[c for c in codes if c.state != "VIGUEUR"])
+
+    # URLs before the fonds prefix (ADR 0008): LEGI pages.
+    @r.get("/textes/{rest:path}")
+    @r.get("/articles/{rest:path}")
+    def legacy(request: Request, rest: str):
+        url = "/legi" + request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        return RedirectResponse(url, status_code=301)
 
     @r.get("/recherche")
     def search(request: Request, q: str = "", type: str = "articles", date: str = "", page: int = 1):
-        store = request.app.state.store
+        store = _legi(request)
         at = date or None
         type = "textes" if type == "textes" else "articles"
         page = max(1, page)
@@ -101,12 +126,12 @@ def _router():
                 return render_error(request, 503, f"Recherche indisponible : {e}")
             except ValueError as e:
                 error = str(e)
-        return render(request, "search.html", q=q, type=type, at=at, page=page, error=error,
+        return render(request, "search.html", store=store, q=q, type=type, at=at, page=page, error=error,
                       hits=hits[:PAGE_SIZE], has_next=len(hits) > PAGE_SIZE)
 
-    @r.get("/textes/{cid}")
+    @r.get("/legi/textes/{cid}")
     def text(request: Request, cid: str, date: str = "", section: str = ""):
-        store = request.app.state.store
+        store = _legi(request)
         at = date or None
         version = store.text_at(cid, at)
         if version is None:
@@ -131,18 +156,18 @@ def _router():
                       articles=articles, root_articles=[] if current else [articles[i] for i in ids if i in articles],
                       too_big=too_big, article_count=len(ids))
 
-    @r.get("/textes/{cid}/articles/{num}")
+    @r.get("/legi/textes/{cid}/articles/{num}")
     def article_at(request: Request, cid: str, num: str, date: str = ""):
         at = date or None
-        article = request.app.state.store.article_at(cid, num, at)
+        article = _legi(request).article_at(cid, num, at)
         if article is None:
             return render_error(request, 404, f"Article {num} du texte {cid} introuvable ou non en vigueur "
                                               "à cette date.")
         return _article_page(request, article, at)
 
-    @r.get("/articles/{article_id}")
+    @r.get("/legi/articles/{article_id}")
     def article(request: Request, article_id: str):
-        article = request.app.state.store.article(article_id)
+        article = _legi(request).article(article_id)
         if article is None:
             return render_error(request, 404, f"Article {article_id} introuvable.")
         return _article_page(request, article, None)
@@ -159,7 +184,7 @@ def _article_ids(nodes):
 
 
 def _article_page(request, article, at):
-    store = request.app.state.store
+    store = _legi(request)
     history = store.article_history(article.cid, article.num) if article.num else []
     # Place of the article in the tree: at the requested date, or else at a date when this version is in force.
     section_at = at or (article.valid_from if article.valid_until else None)

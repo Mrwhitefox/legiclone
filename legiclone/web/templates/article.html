@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% from "_macros.html" import validity, id, date_field %}
+{% from "_macros.html" import validity, id, date_field with context %}
 {% block title %}Article {{ article.num or article.id }}{% if article.text_title %} — {{ article.text_title }}{% endif %}{% endblock %}
 {% block main %}
-<nav class="crumbs" aria-label="Position dans le texte"><a href="/textes/{{ article.cid|path }}{{ qs(date=at) }}">{{ article.text_title or article.cid }}</a>
-{%- if section %}{% for a in section.ancestors + (section,) %} › <a href="/textes/{{ article.cid|path }}{{ qs(date=section_at, section=a.id) }}">{{ a.num or a.title or a.id }}</a>{% endfor %}{% endif %}</nav>
+<nav class="crumbs" aria-label="Position dans le texte"><a href="{{ base }}/textes/{{ article.cid|path }}{{ qs(date=at) }}">{{ article.text_title or article.cid }}</a>
+{%- if section %}{% for a in section.ancestors + (section,) %} › <a href="{{ base }}/textes/{{ article.cid|path }}{{ qs(date=section_at, section=a.id) }}">{{ a.num or a.title or a.id }}</a>{% endfor %}{% endif %}</nav>
 <h1>Article {{ article.num or '(sans numéro)' }}</h1>
 <dl class="meta">
   <dt>Identifiant</dt><dd>{{ id(article.id) }}</dd>
@@ -11,7 +11,7 @@
 </dl>
 
 {% if article.num %}
-<form class="inline" action="/textes/{{ article.cid|path }}/articles/{{ article.num|path }}" method="get">
+<form class="inline" action="{{ base }}/textes/{{ article.cid|path }}/articles/{{ article.num|path }}" method="get">
   {{ date_field(at) }} <button>Afficher la version en vigueur</button>
 </form>
 {% endif %}
@@ -24,7 +24,7 @@
 <ol class="history">
 {% for v in history %}
   <li{% if v.id == article.id %} class="current"{% endif %}>
-    {% if v.id == article.id %}{{ id(v.id) }}{% else %}<a href="/articles/{{ v.id|path }}">{{ id(v.id) }}</a>{% endif %}
+    {% if v.id == article.id %}{{ id(v.id) }}{% else %}<a href="{{ base }}/articles/{{ v.id|path }}">{{ id(v.id) }}</a>{% endif %}
     {{ validity(v) }}</li>
 {% endfor %}
 </ol>
@@ -40,8 +40,8 @@
     <td>{{ 'vers' if l.direction == 'source' else 'depuis' }}</td>
     <td>{{ l.link_type }}</td>
     <td>
-      {% if l.other_id and l.other_id.startswith('LEGIARTI') %}<a href="/articles/{{ l.other_id|path }}">{{ l.other_title or l.other_id }}</a>
-      {% elif l.other_cid %}<a href="/textes/{{ l.other_cid|path }}">{{ l.other_title or l.other_cid }}</a>
+      {% if l.other_id and l.other_id.startswith('LEGIARTI') %}<a href="{{ base }}/articles/{{ l.other_id|path }}">{{ l.other_title or l.other_id }}</a>
+      {% elif l.other_cid %}<a href="{{ base }}/textes/{{ l.other_cid|path }}">{{ l.other_title or l.other_cid }}</a>
       {% else %}{{ l.other_title or '' }}{% endif %}
       {% if l.other_id %}{{ id(l.other_id) }}{% endif %}
     </td>

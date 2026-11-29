@@ -7,14 +7,14 @@ import pytest
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from legiclone.api import create_app
 
 CODE_CIVIL = "LEGITEXT000006070721"
 LOI_70_1208 = "JORFTEXT000000874448"
+LOI_70_1208_V = "LEGITEXT000006068346"
 ART_1240 = "LEGIARTI000032041571"
 CHAPITRE_1ER = "LEGISCTA000032021488"
 SOURCE = "DILA, fonds LEGI (open data Légifrance), corpus du 2026-11-16"
-TOOLS = {"corpus_info", "get_article_at", "get_article", "get_article_history", "list_codes", "get_text",
+TOOLS = {"corpus_info", "get_document", "get_article_at", "get_article", "get_article_history", "list_codes", "get_text",
          "get_toc", "get_section", "get_links", "search_articles", "search_texts"}
 
 
@@ -34,8 +34,8 @@ def session(make_app, fn, host="127.0.0.1:8000"):
 
 
 @pytest.fixture(scope="module")
-def app(legi_import):
-    return lambda: create_app(legi_import[0], legi_import[1])
+def app(make_app):
+    return make_app
 
 
 @pytest.fixture(scope="module")
@@ -49,7 +49,7 @@ def call(app):
             assert SOURCE in r.content[0].text
             return r.content[0].text
         body = r.structured_content
-        assert (body["source"], body["corpus_date"]) == (SOURCE, "2026-11-16")
+        assert (body["fonds"], body["source"], body["corpus_date"]) == ("LEGI", SOURCE, "2026-11-16")
         return body["data"]
     return call
 
@@ -64,8 +64,21 @@ def test_tools_read_only(app):
     assert "LEGIARTI" in instructions
 
 
-def test_corpus(call):
-    assert call("corpus_info") == {"fonds": "LEGI", "last_update": "20261116-104909", "search_available": True}
+def test_corpus(app):
+    # One entry per fonds loaded, each with its own source and corpus date.
+    r = session(app, lambda c: c.call_tool("corpus_info", {}))
+    assert r.structured_content == {"data": [{
+        "fonds": "LEGI", "last_update": "20261116-104909", "corpus_date": "2026-11-16", "source": SOURCE,
+        "search_available": True}]}
+
+
+def test_get_document(call):
+    doc = call("get_document", fonds="legi", document_id=ART_1240)
+    assert doc == {"fonds": "LEGI", "id": ART_1240, "kind": "article", "title": "Code civil, article 1240",
+                   "nature": "ARTICLE", "date": "2016-10-01", "corpus_date": "2026-11-16"}
+    assert call("get_document", fonds="LEGI", document_id=LOI_70_1208_V)["kind"] == "texte"
+    assert "introuvable" in call("get_document", error=True, fonds="legi", document_id="LEGIARTI000000000000")
+    assert "Fonds JORF non chargé" in call("get_document", error=True, fonds="jorf", document_id="JORFTEXT1")
 
 
 def test_article_at_date(call):
@@ -118,8 +131,8 @@ def test_search(call):
     assert "Recherche vide" in call("search_texts", error=True, query='  "" ')
 
 
-def test_search_unavailable(legi_import):
-    r = session(lambda: create_app(legi_import[0]), lambda c: c.call_tool("search_articles", {"query": "dommage"}))
+def test_search_unavailable(make_app):
+    r = session(lambda: make_app(fts=False), lambda c: c.call_tool("search_articles", {"query": "dommage"}))
     assert r.is_error and "absent" in r.content[0].text
 
 
@@ -129,7 +142,7 @@ def test_dns_rebinding_rejected_on_loopback(app):
         session(app, lambda c: c.list_tools(), host="attaquant.example")
 
 
-def test_other_host_allowed_when_not_loopback(legi_import):
+def test_other_host_allowed_when_not_loopback(make_app):
     # Served on another address (Docker), access control belongs to the network.
-    app = lambda: create_app(legi_import[0], legi_import[1], host="0.0.0.0")
+    app = lambda: make_app(host="0.0.0.0")
     assert len(session(app, lambda c: c.list_tools(), host="legiclone:8000").tools) == len(TOOLS)

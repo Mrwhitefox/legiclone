@@ -1,9 +1,14 @@
 {% extends "base.html" %}
-{% from "_macros.html" import date_field, id, validity %}
+{% from "_macros.html" import date_field, id, validity with context %}
 {% block title %}Accueil{% endblock %}
 {% block main %}
 <h1>LegiClone</h1>
-<p>Miroir hors ligne du fonds {{ corpus.fonds }} (open data de la DILA), corpus du {{ corpus.corpus_date }}.</p>
+<p>Miroir hors ligne des fonds open data de la DILA. Fonds disponibles :</p>
+<ul class="corpora">
+{% for c in corpora %}
+  <li><strong>{{ c.fonds }}</strong> — corpus du {{ c.corpus_date }}</li>
+{% endfor %}
+</ul>
 
 <form class="search" action="/recherche" method="get">
   <p><label>Rechercher <input type="search" name="q" required placeholder="dommage autrui, &quot;force majeure&quot;…"></label></p>
@@ -16,11 +21,11 @@
 </form>
 {% if not search_available %}<p class="warning">Recherche plein texte indisponible : index absent ou périmé.</p>{% endif %}
 
-<h2>Codes en vigueur</h2>
+<h2>Codes en vigueur (fonds {{ corpus.fonds }})</h2>
 {% if codes_in_force %}
 <ul class="codes">
 {% for c in codes_in_force %}
-  <li><a href="/textes/{{ c.cid|path }}">{{ c.title or c.cid }}</a> {{ id(c.cid) }}</li>
+  <li><a href="{{ base }}/textes/{{ c.cid|path }}">{{ c.title or c.cid }}</a> {{ id(c.cid) }}</li>
 {% endfor %}
 </ul>
 {% else %}<p>Aucun code en vigueur dans ce corpus.</p>{% endif %}
@@ -29,11 +34,11 @@
   <summary>Codes abrogés ou d'état inconnu ({{ other_codes|length }})</summary>
   <ul class="codes">
   {% for c in other_codes %}
-    <li><a href="/textes/{{ c.cid|path }}{{ qs(date=c.valid_from) }}">{{ c.title or c.cid }}</a> {{ id(c.cid) }} {{ validity(c) }}</li>
+    <li><a href="{{ base }}/textes/{{ c.cid|path }}{{ qs(date=c.valid_from) }}">{{ c.title or c.cid }}</a> {{ id(c.cid) }} {{ validity(c) }}</li>
   {% endfor %}
   </ul>
 </details>
 {% endif %}
-<p>Tout autre texte s'ouvre par son identifiant : <code>/textes/LEGITEXT…</code> ou <code>/textes/JORFTEXT…</code> ;
-un article par <code>/articles/LEGIARTI…</code>.</p>
+<p>Tout autre texte s'ouvre par son identifiant : <code>{{ base }}/textes/LEGITEXT…</code> ou <code>{{ base }}/textes/JORFTEXT…</code> ;
+un article par <code>{{ base }}/articles/LEGIARTI…</code>.</p>
 {% endblock %}

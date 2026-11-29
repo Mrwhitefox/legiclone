@@ -19,7 +19,11 @@
 {% block main %}{% endblock %}
 </main>
 <footer>
-  Source : {{ corpus.source }}. Miroir hors ligne, lecture seule — seule la publication officielle fait foi.
+  {% if page_fonds -%}
+  Source : {{ corpus.source }}.
+  {%- else -%}
+  Sources : {% for c in corpora %}{{ c.source }}{{ " ; " if not loop.last else "." }}{% endfor %}
+  {%- endif %} Miroir hors ligne, lecture seule — seule la publication officielle fait foi.
 </footer>
 </body>
 </html>

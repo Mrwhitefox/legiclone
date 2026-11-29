@@ -35,8 +35,10 @@ def main(argv=None):
     sync.add_argument("--no-download", action="store_true", help="ne rien télécharger, signer les archives présentes")
 
     serve = sub.add_parser("serve", help="servir le site web, l'API REST et le serveur MCP")
-    serve.add_argument("--db", default=f"{data}/legi.sqlite")
-    serve.add_argument("--fts", default=f"{data}/legi-fts.sqlite")
+    serve.add_argument("--data-dir", default=data,
+                       help="répertoire des bases de fonds (<fonds>.sqlite, <fonds>-fts.sqlite)")
+    serve.add_argument("--db", help="base LEGI à servir (défaut : <data-dir>/legi.sqlite)")
+    serve.add_argument("--fts", help="index plein texte LEGI (défaut : <data-dir>/legi-fts.sqlite)")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
     args = p.parse_args(argv)
@@ -96,14 +98,28 @@ def _serve(args):
     import uvicorn
 
     from legiclone.api import create_app
+    from legiclone.store import Library, NoCorpus
 
+    overrides = {}
+    if args.db or args.fts:
+        db = args.db or f"{args.data_dir}/legi.sqlite"
+        fts = args.fts or f"{args.data_dir}/legi-fts.sqlite"
+        overrides["legi"] = (db, fts if os.path.exists(fts) else None)
     try:
-        app = create_app(args.db, args.fts, args.host)
-    except (LegiImportError, sqlite3.Error) as e:
-        print(f"Corpus inutilisable ({args.db}) : {e}", file=sys.stderr)
+        library = Library.from_dir(args.data_dir, overrides)
+    except NoCorpus as e:
+        print(f"Aucun corpus à servir : {e}", file=sys.stderr)
         return 1
-    if not app.state.store.search_available:
-        print("Attention : recherche plein texte indisponible (index absent ou périmé).", file=sys.stderr)
+    except (LegiImportError, sqlite3.Error) as e:
+        print(f"Corpus inutilisable ({args.data_dir}) : {e}", file=sys.stderr)
+        return 1
+    for store in library.stores():
+        c = store.corpus
+        print(f"Fonds {c.fonds} : corpus du {c.corpus_date}.", file=sys.stderr)
+        if not store.search_available:
+            print(f"Attention : recherche plein texte {c.fonds} indisponible (index absent ou périmé).",
+                  file=sys.stderr)
+    app = create_app(library, args.host)
     uvicorn.run(app, host=args.host, port=args.port)
     return 0
 

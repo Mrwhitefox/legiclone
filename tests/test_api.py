@@ -1,18 +1,18 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from legiclone.api import create_app
 
 CODE_CIVIL = "LEGITEXT000006070721"
 LOI_70_1208 = "JORFTEXT000000874448"
+LOI_70_1208_V = "LEGITEXT000006068346"
 ART_1240 = "LEGIARTI000032041571"
 CHAPITRE_1ER = "LEGISCTA000032021488"
 SOURCE = "DILA, fonds LEGI (open data Légifrance), corpus du 2026-11-16"
 
 
 @pytest.fixture(scope="module")
-def client(legi_import):
-    with TestClient(create_app(legi_import[0], legi_import[1])) as c:
+def client(make_app):
+    with TestClient(make_app()) as c:
         yield c
 
 
@@ -20,14 +20,37 @@ def get(client, url, status=200, **params):
     r = client.get(url, params=params)
     assert r.status_code == status, r.text
     body = r.json()
-    # Every response, errors included, quotes the source and the corpus date.
-    assert (body["source"], body["corpus_date"]) == (SOURCE, "2026-11-16")
+    # Every response, errors included, quotes the fonds, its source and its corpus date.
+    assert (body["fonds"], body["source"], body["corpus_date"]) == ("LEGI", SOURCE, "2026-11-16")
     return body["data"] if status == 200 else body["error"]
 
 
 def test_corpus(client):
     data = get(client, "/api/legi/corpus")
     assert (data["fonds"], data["last_update"], data["search_available"]) == ("LEGI", "20261116-104909", True)
+
+
+def test_corpora(client):
+    # Outside a fonds, each fonds loaded is quoted with its own source and corpus date.
+    assert client.get("/api/corpus").json() == {"data": [{
+        "fonds": "LEGI", "last_update": "20261116-104909", "corpus_date": "2026-11-16", "source": SOURCE,
+        "search_available": True}]}
+    r = client.get("/api/nope")
+    assert r.status_code == 404
+    assert r.json()["corpora"] == [{"fonds": "LEGI", "source": SOURCE, "corpus_date": "2026-11-16"}]
+
+
+def test_documents(client):
+    doc = get(client, f"/api/legi/documents/{ART_1240}")
+    assert doc == {"fonds": "LEGI", "id": ART_1240, "kind": "article", "title": "Code civil, article 1240",
+                   "nature": "ARTICLE", "date": "2016-10-01", "corpus_date": "2026-11-16"}
+    text = get(client, f"/api/legi/documents/{LOI_70_1208_V}")
+    assert (text["kind"], text["nature"], text["fonds"]) == ("texte", "LOI", "LEGI")
+    assert "introuvable" in get(client, "/api/legi/documents/LEGIARTI000000000000", 404)
+    get(client, f"/api/legi/documents/{LOI_70_1208}", 404)  # a cid is not a document
+    r = client.get(f"/api/jorf/documents/{LOI_70_1208}")
+    assert r.status_code == 404 and r.json()["error"] == "Fonds JORF non chargé."
+    assert "corpora" in r.json()
 
 
 def test_article_at_date(client):
@@ -99,8 +122,8 @@ def test_search_bad_params(client, params):
     get(client, "/api/legi/search/texts", 422, **params)
 
 
-def test_search_unavailable(legi_import):
-    with TestClient(create_app(legi_import[0])) as c:
+def test_search_unavailable(make_app):
+    with TestClient(make_app(fts=False)) as c:
         assert get(c, "/api/legi/corpus")["search_available"] is False
         assert "absent" in get(c, "/api/legi/search/articles", 503, q="dommage")
         get(c, f"/api/legi/articles/{ART_1240}")  # reading still works
