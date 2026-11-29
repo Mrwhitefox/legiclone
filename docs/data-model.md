@@ -1,4 +1,8 @@
-# Modèle de données de `legi.sqlite`
+# Modèle de données
+
+Une section par fonds (ADR 0005) : [LEGI](#legi--legisqlite) (§1 à 6), [CONSTIT](#constit--constitsqlite).
+
+# LEGI — `legi.sqlite`
 
 > **Source** : DILA, fonds LEGI (open data Légifrance), importé par [legi.py](https://github.com/Legilibre/legi.py) (`legi.tar2sqlite`).
 > **Schéma** : `db_meta.schema_version = 6`. **Corpus documenté** : `db_meta.last_update = 20261123-213608`.
@@ -208,3 +212,123 @@ SELECT typelien, src_id FROM liens WHERE dst_id = :id AND _reversed;
 - **`cid` JORFTEXT** : pour un TNC, l'identifiant à présenter à l'utilisateur est celui du texte (`cid`). Le `LEGITEXT` d'une version précise s'obtient par `textes_versions` filtrée sur les dates.
 - **Recherche plein texte** : aucun index FTS n'existe. Il faudra en construire un séparément (décision à prendre dans un ADR).
 - **Traçabilité** : chaque réponse doit mentionner la source DILA et `db_meta.last_update`, et chaque résultat doit porter son `id`, son `etat` et ses dates de vigueur (`date_debut`, `date_fin`, avec la sentinelle masquée).
+
+# CONSTIT — `constit.sqlite`
+
+> **Source** : DILA, fonds CONSTIT (décisions du Conseil constitutionnel, open data Légifrance), importé par
+> `legiclone.importers.constit` (ADR 0005). Structure relevée sur les fixtures (`tests/fixtures/README.md`) :
+> 15 décisions de l'archive globale du 2026-11-08 et le delta du 2026-11-23.
+> **Volumétrie** (archive globale du 2026-11-08) : environ 7 400 décisions, dont 4 100 `AN`, 1 100 `QPC`, 950 `DC`.
+
+## C1. Archives et XML
+
+- **Une décision = un fichier** `constit/global/CONS/TEXT/00/00/17/66/72/CONSTEXT000017667265.xml`. Le chemin se déduit
+  de l'identifiant. Dans un delta, le même chemin est précédé d'un dossier daté (`20261123-213608/constit/global/…`).
+- Un fichier du delta **remplace en entier** la décision de même identifiant. Il n'y a pas de mise à jour partielle.
+- **Suppressions** : aucune dans les archives observées. Par analogie avec LEGI, on attend un fichier
+  `liste_suppression_constit.dat` (une ligne par chemin d'objet supprimé, identifiant en fin de chemin).
+  *Hypothèse à confirmer* sur un vrai delta. En attendant, l'importeur la teste sur un delta synthétique.
+- Racine `TEXTE_JURI_CONSTIT` :
+
+```
+TEXTE_JURI_CONSTIT
+├── META
+│   ├── META_COMMUN : ID, ANCIEN_ID, ORIGINE (= CONSTIT), URL, NATURE
+│   └── META_SPEC
+│       ├── META_JURI : TITRE, DATE_DEC, JURIDICTION, NUMERO, SOLUTION
+│       └── META_JURI_CONSTIT : NOR, NATURE_QUALIFIEE, LOI_DEF (@date, @nor, @num), TITRE_JO, URL_CC, ECLI
+└── TEXTE
+    ├── BLOC_TEXTUEL/CONTENU   corps de la décision (HTML : <br/> seulement)
+    ├── SAISINES/CONTENU       presque toujours vide (rempli pour 71-44 DC)
+    └── OBSERVATIONS/CONTENU   toujours vide dans les fixtures
+```
+
+## C2. Identifiants
+
+| Champ | Exemple | Remarque |
+|---|---|---|
+| `ID` | `CONSTEXT000017667265` | **seule clé unique** (`CONSTEXT` + 12 chiffres) |
+| `NUMERO` | `93-1615`, `2022-5813 AN /`, `93-1205 et autres`, `2026-1230/1231` | **pas unique**, même avec la nature (voir C5) |
+| `ECLI` | `ECLI:FR:CC:1993:93.1615.AN` | toujours présent, pas strictement normalisé |
+| `NOR` | `CSCX9300985S` | vide pour les décisions anciennes |
+| `ANCIEN_ID` | `CCO93AN01615` | souvent vide (toujours dans les décisions récentes) |
+
+Aucun identifiant DILA d'un autre fonds (`LEGITEXT`, `JORFTEXT`…) dans les fichiers : la loi contrôlée n'est connue
+que par `LOI_DEF/@num` (`2023-270`) et la publication au JO par `TITRE_JO`, en texte libre.
+
+## C3. Schéma proposé
+
+Schéma propre à LegiClone (pas de legi.py). Chaînes vides du XML → `NULL` ; `TITRE` débarrassé de ses espaces finaux.
+
+```sql
+CREATE TABLE decisions (
+    id               TEXT PRIMARY KEY,  -- ID, CONSTEXT…
+    nature           TEXT NOT NULL,     -- NATURE : DC, QPC, AN, SEN, L, PDR, ORGA, RIP…
+    nature_qualifiee TEXT,              -- NATURE_QUALIFIEE
+    numero           TEXT NOT NULL,     -- NUMERO, tel quel
+    date_dec         TEXT NOT NULL,     -- DATE_DEC, AAAA-MM-JJ : la date de référence (ADR 0005)
+    titre            TEXT,              -- TITRE
+    juridiction      TEXT,              -- JURIDICTION (« Conseil constitutionnel »)
+    solution         TEXT,              -- SOLUTION, NULL si vide
+    ecli             TEXT,
+    nor              TEXT,
+    ancien_id        TEXT,
+    titre_jo         TEXT,              -- référence de publication, texte libre
+    url_cc           TEXT,              -- URL_CC, affichée comme référence (jamais appelée)
+    loi_def_num      TEXT,              -- LOI_DEF/@num, NULL si vide
+    loi_def_date     TEXT,              -- LOI_DEF/@date, NULL si 2999-01-01
+    loi_def_nor      TEXT,              -- LOI_DEF/@nor, NULL si vide ou « SUPPRIME »
+    contenu          TEXT NOT NULL,     -- BLOC_TEXTUEL/CONTENU, HTML brut (nettoyé à la lecture, legiclone.text)
+    saisines         TEXT,              -- SAISINES/CONTENU, NULL si vide
+    observations     TEXT,              -- OBSERVATIONS/CONTENU, NULL si vide
+    _archive         TEXT NOT NULL,     -- archive DILA d'où vient la version actuelle
+    _mtime           INTEGER NOT NULL   -- mtime du fichier XML dans l'archive
+);
+CREATE TABLE archives (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);  -- archives déjà appliquées
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- meta : fonds = CONSTIT, last_update = AAAAMMJJ-HHMMSS de la dernière archive appliquée, schema_version = 1
+```
+
+**Index** (ADR 0006, `CREATE INDEX IF NOT EXISTS` puis `ANALYZE` après chaque import) :
+- `lc_decisions_numero (numero, nature)` : recherche par numéro (« 2010-1 QPC ») ;
+- `lc_decisions_date (date_dec)` : liste chronologique, filtres par période ;
+- `lc_decisions_nature_date (nature, date_dec)` : liste par nature.
+
+**Plein texte** : `constit-fts.sqlite`, reconstruit en entier à chaque import puis basculé par `rename` (ADR 0006) :
+
+```sql
+CREATE VIRTUAL TABLE decisions_fts USING fts5(
+    titre, texte,                       -- texte = contenu nettoyé du HTML (+ saisines)
+    id UNINDEXED, numero UNINDEXED, nature UNINDEXED, date_dec UNINDEXED, solution UNINDEXED,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- last_update, fts_schema_version
+```
+
+**Correspondance avec le modèle commun** (`legiclone.models.Document`) : `fonds = "CONSTIT"`, `id`, `kind = "decision"`,
+`title = titre`, `nature`, `date = date_dec`, `corpus_date` tiré de `meta.last_update`. La spécialisation « décision »
+ajoute juridiction, numéro, solution, ECLI, NOR, référence JO, loi contrôlée et texte. Ni état ni dates de vigueur.
+
+## C4. Import
+
+1. L'archive globale la plus récente (`*constit_global_AAAAMMJJ-HHMMSS.tar.gz`) **recrée la base** si elle est plus
+   récente que `meta.last_update` (ou si la base n'existe pas).
+2. Les deltas `CONSTIT_AAAAMMJJ-HHMMSS.tar.gz` plus récents que l'archive globale sont appliqués **dans l'ordre des dates**,
+   chacun dans une transaction : `INSERT OR REPLACE` par `id`, puis les suppressions.
+3. Une archive déjà présente dans `archives` est ignorée (**idempotence**). `meta.last_update` prend la date de la dernière archive.
+4. Index `lc_*`, puis reconstruction de `constit-fts.sqlite`.
+
+## C5. Pièges
+
+- **Numéro non unique** : `61-1` existe en `AUTR` et en `AR16` ; `2022-5813 AN /` (nature `QPC`) correspond à deux fichiers
+  (`CONSTEXT000046216504`, `CONSTEXT000047955984`), même date et même solution, mais ECLI et corps légèrement différents
+  (probable republication par la DILA). On garde les deux : une recherche par numéro peut renvoyer **plusieurs** décisions.
+- **Numéros composés** : `et autres`, `R` (requête en contentieux électoral, pas une rectification), `AN /`, listes
+  `1230/1231`, plages `2008-4509 À 2008-4514`. On stocke le numéro tel quel. La recherche par numéro cherche l'égalité, puis le numéro en début de chaîne suivi d'un séparateur (espace, `/`)
+  (`2010-1` ne doit pas trouver `2010-10`).
+- **Nature dans le numéro** : certains numéros contiennent une autre nature (`2017-4977 QPC /` de nature `AN`).
+  Il faut afficher numéro et nature tels que la DILA les donne, sans recomposer.
+- **`LOI_DEF`** vaut presque toujours `date="2999-01-01" nor="SUPPRIME" num=""` : à traiter comme absent.
+- **Champs vides** : `SOLUTION` (ORGA, PDR), `TITRE_JO`, `NOR`, `ANCIEN_ID`. Ne pas afficher de libellé vide.
+- **HTML** : seulement des `<br/>` et `&amp;`. Le même nettoyage que LEGI (`legiclone.text.html_to_text`) suffit.
+- **`URL_CC`** pointe vers le site du Conseil constitutionnel : référence affichée, jamais chargée (airgap).

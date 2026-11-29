@@ -19,4 +19,4 @@ CONSTEXT000017665059  # 61-1 AR16 ┘ natures différentes
 CONSTEXT000046216504  # 2022-5813 AN / (QPC) ┐ même numéro et même nature,
 CONSTEXT000047955984  # 2022-5813 AN / (QPC) ┘ deux décisions distinctes ; « AN / » fait partie du numéro
 CONSTEXT000017667675  # 93-1205 ET AUTRES (AN) : numéro composé
-CONSTEXT000047254191  # 2022-5786 R (AN) : décision en rectification d'erreur matérielle
+CONSTEXT000047254191  # 2022-5786 R (AN) : numéro à suffixe « R » (requête, contentieux électoral)

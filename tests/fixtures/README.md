@@ -59,7 +59,7 @@ la nature (`DC`, `QPC`…) est dans `NATURE`.
   Le numéro seul n'identifie donc pas une décision.
 - **Même numéro et même nature, deux décisions** : 2022-5813 AN / (nature QPC), `CONSTEXT000046216504` et
   `CONSTEXT000047955984`. Seul l'identifiant DILA est unique.
-- **Numéros composés** : 93-1205 ET AUTRES (AN), 2022-5786 R (AN, rectification d'erreur matérielle).
+- **Numéros composés** : 93-1205 ET AUTRES (AN), 2022-5786 R (AN, requête en contentieux électoral).
   Ailleurs dans le fonds : plages (« 2008-4509 À 2008-4514 »), listes (« 2017-5126/2017-5364/2018-5625 R »).
 
 ## Régénérer l'échantillon

@@ -67,3 +67,27 @@ def legi_store(legi_import):
 
     with LegiStore(legi_import[0], legi_import[1]) as store:
         yield store
+
+
+CONSTIT_GLOBAL_ARCHIVE = "constit_global_20261108-140000.tar.gz"
+CONSTIT_DELTA_ARCHIVE = "CONSTIT_20261123-213608.tar.gz"
+
+
+@pytest.fixture(scope="session")
+def constit_import(tmp_path_factory):
+    """CONSTIT import of the fixtures (global archive + delta). Returns (db_path, corpus)."""
+    from legiclone.importers.constit import import_constit
+
+    tarballs = tmp_path_factory.mktemp("constit_tarballs")
+    for name in (CONSTIT_GLOBAL_ARCHIVE, CONSTIT_DELTA_ARCHIVE):
+        shutil.copy(FIXTURES / name, tarballs / name)
+    db_path = tmp_path_factory.mktemp("constit") / "constit.sqlite"
+    return db_path, import_constit(db_path, tarballs)
+
+
+@pytest.fixture
+def constit_db(constit_import):
+    conn = sqlite3.connect(f"file:{constit_import[0]}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    yield conn
+    conn.close()
