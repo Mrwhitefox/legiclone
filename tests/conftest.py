@@ -144,13 +144,39 @@ def jade_db(jade_import):
     conn.close()
 
 
+JORF_GLOBAL_ARCHIVE = "jorf_global_20261108-140000.tar.gz"
+JORF_DELTA_ARCHIVE = "JORF_20261129-002258.tar.gz"
+
+
 @pytest.fixture(scope="session")
-def make_full_app(legi_import, constit_import, cass_import, jade_import):
-    """`make_full_app(legi=True, cass=False, jade=False, **kwargs)`: an app over LEGI, CONSTIT, and CASS, JADE if asked."""
+def jorf_import(tmp_path_factory):
+    """JORF import of the fixtures (global archive + delta). Returns (db_path, fts_path, corpus)."""
+    from legiclone.importers.jorf import import_jorf
+
+    tarballs = tmp_path_factory.mktemp("jorf_tarballs")
+    for name in (JORF_GLOBAL_ARCHIVE, JORF_DELTA_ARCHIVE):
+        shutil.copy(FIXTURES / name, tarballs / name)
+    d = tmp_path_factory.mktemp("jorf")
+    db_path, fts_path = d / "jorf.sqlite", d / "jorf-fts.sqlite"
+    return db_path, fts_path, import_jorf(db_path, tarballs, fts_path)
+
+
+@pytest.fixture
+def jorf_db(jorf_import):
+    conn = sqlite3.connect(f"file:{jorf_import[0]}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    yield conn
+    conn.close()
+
+
+@pytest.fixture(scope="session")
+def make_full_app(legi_import, constit_import, cass_import, jade_import, jorf_import):
+    """`make_full_app(legi=True, cass=False, jade=False, jorf=False, **kwargs)`: an app over LEGI, CONSTIT,
+    and CASS, JADE, JORF if asked."""
     from legiclone.api import create_app
     from legiclone.store import Library
 
-    def make(legi=True, constit_fts=True, cass=False, jade=False, **kwargs):
+    def make(legi=True, constit_fts=True, cass=False, jade=False, jorf=False, **kwargs):
         paths = {"constit": (constit_import[0], constit_import[1] if constit_fts else None)}
         if legi:
             paths = {"legi": (legi_import[0], legi_import[1]), **paths}
@@ -158,5 +184,7 @@ def make_full_app(legi_import, constit_import, cass_import, jade_import):
             paths["cass"] = (cass_import[0], cass_import[1])
         if jade:
             paths["jade"] = (jade_import[0], jade_import[1])
+        if jorf:
+            paths["jorf"] = (jorf_import[0], jorf_import[1])
         return create_app(Library.from_paths(paths), **kwargs)
     return make

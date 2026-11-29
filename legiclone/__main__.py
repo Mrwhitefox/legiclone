@@ -32,6 +32,10 @@ def main(argv=None):
     jade.add_argument("--db", default=f"{data}/jade.sqlite")
     jade.add_argument("--tarballs", default=f"{data}/tarballs")
     jade.add_argument("--fts", default=f"{data}/jade-fts.sqlite")
+    jorf = imp_sub.add_parser("jorf", help="importer le fonds JORF depuis un répertoire d'archives, sans vérification")
+    jorf.add_argument("--db", default=f"{data}/jorf.sqlite")
+    jorf.add_argument("--tarballs", default=f"{data}/tarballs")
+    jorf.add_argument("--fts", default=f"{data}/jorf-fts.sqlite")
     bundle = imp_sub.add_parser("bundle", help="vérifier un bundle signé puis l'importer (côté airgappé)")
     bundle.add_argument("bundle", help="répertoire du bundle (legiclone-bundle-AAAAMMJJ)")
     signers = os.environ.get("LEGICLONE_ALLOWED_SIGNERS")
@@ -67,6 +71,8 @@ def main(argv=None):
         return _import_constit(args)
     if args.source == "cass":
         return _import_cass(args)
+    if args.source == "jorf":
+        return _import_jorf(args)
     if args.source == "jade":
         return _import_jade(args)
 
@@ -137,9 +143,13 @@ def _sync(args):
     from legiclone.importers.cass import download_cass
     from legiclone.importers.constit import download_constit
     from legiclone.importers.jade import download_jade
+    from legiclone.importers.jorf import download_jorf
     from legiclone.importers.legi import download_legi
 
-    downloads = {"legi": download_legi, "constit": download_constit, "cass": download_cass, "jade": download_jade}
+    downloads = {
+        "legi": download_legi, "constit": download_constit, "cass": download_cass, "jade": download_jade,
+        "jorf": download_jorf,
+    }
     fonds = args.fonds or ALL_FONDS
     try:
         if not args.no_download:
@@ -172,6 +182,20 @@ def _import_bundle(args):
     return 0
 
 
+def _import_jorf(args):
+    from legiclone.importers.jorf import JorfImportError, import_jorf
+
+    start = time.monotonic()
+    try:
+        corpus = import_jorf(args.db, args.tarballs, args.fts)
+    except JorfImportError as e:
+        print(f"Échec de l'import : {e}", file=sys.stderr)
+        return 1
+    print(f"Import JORF terminé : corpus du {corpus.corpus_date} ({corpus.last_update}), "
+          f"{time.monotonic() - start:.0f} s.")
+    return 0
+
+
 def _serve(args):
     import uvicorn
 
@@ -179,6 +203,7 @@ def _serve(args):
     from legiclone.importers.cass import CassImportError
     from legiclone.importers.constit import ConstitImportError
     from legiclone.importers.jade import JadeImportError
+    from legiclone.importers.jorf import JorfImportError
     from legiclone.store import Library, NoCorpus
 
     overrides = {}
@@ -191,7 +216,8 @@ def _serve(args):
     except NoCorpus as e:
         print(f"Aucun corpus à servir : {e}", file=sys.stderr)
         return 1
-    except (LegiImportError, ConstitImportError, CassImportError, JadeImportError, sqlite3.Error) as e:
+    except (LegiImportError, ConstitImportError, CassImportError, JadeImportError, JorfImportError,
+            sqlite3.Error) as e:
         print(f"Corpus inutilisable ({args.data_dir}) : {e}", file=sys.stderr)
         return 1
     for store in library.stores():

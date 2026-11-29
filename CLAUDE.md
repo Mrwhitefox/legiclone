@@ -8,7 +8,8 @@ Deux interfaces : web (humains), API REST + serveur MCP (IA). Feuille de route :
 - Le corpus n'est jamais dans git. Code et données évoluent séparément.
 - Toute réponse (web, API, MCP) indique la source DILA et la date du corpus.
 - Tout résultat porte l'identifiant DILA (`LEGIARTI…`, `LEGITEXT…`, `JURITEXT…`…).
-  Textes versionnés (LEGI, JORF) : état et dates de vigueur. Décisions (CASS, JADE, CONSTIT) : date de la décision (ADR 0005).
+  Textes versionnés (LEGI) : état et dates de vigueur. Textes publiés (JORF) : date de publication (ADR 0009).
+  Décisions (CASS, JADE, CONSTIT) : date de la décision (ADR 0005).
 
 ## Règles de travail
 - Ne jamais lire `data/` (archives DILA + `legi.sqlite`, plusieurs Go) : utiliser `tests/fixtures/`.
@@ -37,6 +38,8 @@ Deux interfaces : web (humains), API REST + serveur MCP (IA). Feuille de route :
   (archives `*cass_global_*` et `CASS_*` de `data/tarballs`, écrit `data/cass.sqlite` et `data/cass-fts.sqlite`).
 - Import JADE (index et plein texte compris) : `docker compose run --rm dev python -m legiclone import jade`
   (archives `*jade_global_*` et `JADE_*` de `data/tarballs`, écrit `data/jade.sqlite` et `data/jade-fts.sqlite`).
+- Import JORF (index et plein texte compris) : `docker compose run --rm dev python -m legiclone import jorf`
+  (archives `*jorf_global_*` et `JORF_*` de `data/tarballs`, écrit `data/jorf.sqlite` et `data/jorf-fts.sqlite`).
 - Site web, API REST et serveur MCP (`/mcp`) : `docker compose run --rm dev python -m legiclone serve` (ouvre chaque fonds `data/<fonds>.sqlite` + `data/<fonds>-fts.sqlite` présent, ADR 0008).
 - Régénérer la fixture LEGI : `docker compose run --rm dev python scripts/make_legi_fixture.py`
 - Régénérer la fixture CONSTIT : `docker compose run --rm dev python scripts/make_constit_fixture.py` (`--stats` : décompte par nature).

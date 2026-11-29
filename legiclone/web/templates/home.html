@@ -18,6 +18,14 @@
 </form>
 {% for s in unsearchable %}<p class="warning">Recherche plein texte {{ s }} indisponible : index absent ou périmé.</p>{% endfor %}
 
+{% if jorf %}
+<h2>Journal officiel (fonds {{ jorf.corpus.fonds }})</h2>
+<form class="inline" action="/jorf" method="get">
+  <label>NOR <input type="search" name="nor" placeholder="RCAR2631668S"></label> <button>Afficher</button>
+</form>
+<p><a href="/jorf">Derniers textes publiés, recherche par numéro, nature ou date</a> ; <a href="/jorf/jo">numéros du JO</a>.</p>
+{% endif %}
+
 {% for s in decision_stores %}
 <h2>Décisions (fonds {{ s.corpus.fonds }})</h2>
 <form class="inline" action="/{{ s.corpus.key }}/decisions" method="get">

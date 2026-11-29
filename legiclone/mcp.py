@@ -14,7 +14,8 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, ValidationError
 
 from legiclone.models import (
-    Article, ArticleHit, ArticleVersion, Decision, DecisionHit, Document, Link, Section, Text, TextHit, TocEntry,
+    Article, ArticleHit, ArticleVersion, Decision, DecisionHit, Document, Journal, Link, PublishedArticle,
+    PublishedArticleHit, PublishedText, PublishedTextHit, PublishedTocEntry, Section, Text, TextHit, TocEntry,
 )
 from legiclone.store.decisions import NATURE_HELP
 from legiclone.store.legi import MAX_LIMIT, SearchUnavailable
@@ -31,6 +32,13 @@ Fonds LEGI (droit français consolidé) : cite l'identifiant DILA
 Les codes et les textes sont désignés par leur identifiant `cid` (LEGITEXT… pour un code, JORFTEXT… sinon) :
 `list_codes` ou `search_texts` permettent de le trouver. Sans date, les outils « à une date » prennent
 la date du jour. `valid_until` vide signifie : sans date de fin de vigueur."""
+
+JORF_INSTRUCTIONS = """\
+Fonds JORF (textes publiés au Journal officiel) : cite l'identifiant DILA (JORFTEXT…, JORFARTI…, JORFCONT…)
+et la date de publication. Un texte JORF n'a qu'une version, celle publiée : ni état ni dates de vigueur.
+Pour le droit en vigueur, suivre `legi` (version consolidée LEGITEXT…/LEGIARTI…) : son état et ses dates
+ne sont donnés que si `in_legi` est vrai, et valent à la date du corpus LEGI (`legi_corpus_date`).
+`find_jorf_texts` trouve un texte par NOR, numéro ou date de publication ; `get_journal` donne le sommaire d'un JO."""
 
 DECISIONS_INSTRUCTIONS = """\
 Décisions ({fonds}) : cite l'identifiant DILA (CONSTEXT…, JURITEXT…, CETATEXT…), le numéro (pourvoi, requête),
@@ -116,6 +124,8 @@ def create_mcp(library):
     instructions = INSTRUCTIONS.format(fonds=", ".join(c.fonds for c in corpora))
     if library.get("legi"):
         instructions += "\n\n" + LEGI_INSTRUCTIONS
+    if library.get("jorf"):
+        instructions += "\n\n" + JORF_INSTRUCTIONS
     if decision_fonds := [s.corpus.fonds for s in library.stores() if s.kind == "decisions"]:
         instructions += "\n\n" + DECISIONS_INSTRUCTIONS.format(fonds=", ".join(decision_fonds))
     mcp = _Server([c.source for c in corpora], name="LegiClone", version="0.0.0", instructions=instructions)
@@ -133,7 +143,7 @@ def create_mcp(library):
     def get_document(
         fonds: Annotated[str, Field(description=f"Fonds : {', '.join(c.fonds for c in corpora)}.")],
         document_id: Annotated[str, Field(
-            description="Identifiant DILA (LEGIARTI…, LEGITEXT…, CONSTEXT…, JURITEXT…).")],
+            description="Identifiant DILA (LEGIARTI…, LEGITEXT…, JORFTEXT…, CONSTEXT…, JURITEXT…).")],
     ) -> Envelope[Document]:
         """Résumé commun d'un document par son identifiant DILA : fonds, type, titre, nature,
         date de référence, date du corpus."""
@@ -147,6 +157,8 @@ def create_mcp(library):
 
     if legi := library.get("legi"):
         _legi_tools(mcp, legi)
+    if jorf := library.get("jorf"):
+        _jorf_tools(mcp, jorf)
     if decisions := {s.corpus.key: s for s in library.stores() if s.kind == "decisions"}:
         _decision_tools(mcp, decisions)
     return mcp
@@ -253,6 +265,112 @@ def _legi_tools(mcp, store):
                      limit: Limit = 20, offset: Offset = 0) -> Envelope[list[TextHit]]:
         """Recherche plein texte dans les titres des textes (codes, lois, décrets…)."""
         return envelope([asdict(h) for h in call(store.search_texts, query, nature, state, date, limit, offset)])
+
+def _jorf_tools(mcp, store):
+    """Tools of the JORF fonds (texts published in the Journal officiel, ADR 0009)."""
+    source = store.corpus.source
+    TextId = Annotated[str, Field(description="Identifiant du texte JORFTEXT…")]
+    Nature = Annotated[str | None, Field(description="Nature DILA du texte : LOI, DECRET, ARRETE, AVIS…")]
+    PubDate = Annotated[str | None, Field(description="Date de publication au JO, AAAA-MM-JJ.",
+                                          pattern=r"^\d{4}-\d{2}-\d{2}$")]
+
+    def envelope(data: Any):
+        return _envelope(store, data)
+
+    def fail(message):
+        raise mcp.error(message, source)
+
+    def found(obj, what):
+        if obj is None:
+            fail(f"{what} introuvable.")
+        return envelope(asdict(obj))
+
+    def call(fn, *args):
+        try:
+            return fn(*args)
+        except SearchUnavailable as e:
+            fail(f"Recherche indisponible : {e}")
+        except ValueError as e:
+            fail(str(e))
+
+    tool = mcp.tool
+
+    @tool(annotations=READ_ONLY)
+    def get_jorf_text(text_id: TextId) -> Envelope[PublishedText]:
+        """Métadonnées d'un texte publié au JO (nature, NOR, signature, publication, JO, visas, signataires…)
+        et sa version consolidée LEGI (`legi`), sans le texte des articles (`get_jorf_text_articles`)."""
+        return found(store.text(text_id), "Texte")
+
+    @tool(annotations=READ_ONLY)
+    def get_jorf_text_articles(
+        text_id: TextId,
+        section_id: Annotated[str | None, Field(description="Section JORFSCTA… (défaut : tout le texte).")] = None,
+        limit: Limit = MAX_LIMIT, offset: Offset = 0,
+    ) -> Envelope[list[PublishedArticle]]:
+        """Articles d'un texte publié au JO (ou d'une de ses sections), dans l'ordre de lecture, avec leur texte."""
+        return envelope([asdict(a) for a in store.text_articles(text_id, section_id, limit, offset)])
+
+    @tool(annotations=READ_ONLY)
+    def get_jorf_toc(text_id: TextId) -> Envelope[list[PublishedTocEntry]]:
+        """Sommaire complet d'un texte publié au JO : sections (JORFSCTA…) et articles (JORFARTI…), `parent` pour l'arbre."""
+        def flatten(nodes):
+            for node in nodes:
+                yield asdict(node.entry)
+                yield from flatten(node.children)
+
+        return envelope(list(flatten(store.toc_tree(text_id))))
+
+    @tool(annotations=READ_ONLY)
+    def get_jorf_article(article_id: Annotated[str, Field(description="Identifiant JORFARTI…")]
+                         ) -> Envelope[PublishedArticle]:
+        """Un article publié au JO par son identifiant, avec sa version consolidée LEGI (`legi`)."""
+        return found(store.article(article_id), "Article")
+
+    @tool(annotations=READ_ONLY)
+    def find_jorf_texts(
+        nor: Annotated[str | None, Field(description="NOR, par ex. « RCAR2631668S ».")] = None,
+        num: Annotated[str | None, Field(description="Numéro du texte, par ex. « 85-1403 ».")] = None,
+        nature: Nature = None, date: PubDate = None, limit: Limit = 20, offset: Offset = 0,
+    ) -> Envelope[list[PublishedTextHit]]:
+        """Textes publiés au JO par NOR, numéro, nature ou date de publication (critères cumulés),
+        les plus récents d'abord ; sans critère, les derniers publiés."""
+        return envelope([asdict(h) for h in store.find_texts(nor, num, nature, date, limit, offset)])
+
+    @tool(annotations=READ_ONLY)
+    def get_journal(
+        journal_id: Annotated[str | None, Field(description="Identifiant JORFCONT… du numéro.")] = None,
+        date: PubDate = None,
+    ) -> Envelope[list[Journal]]:
+        """Numéro(s) du Journal officiel avec leur sommaire (rubriques et textes), par identifiant ou par date
+        de publication. Sans paramètre : le plus récent."""
+        if journal_id:
+            journals = [store.journal(journal_id)]
+            if journals[0] is None:
+                fail("Journal officiel introuvable.")
+        else:
+            journals = [store.journal(j.id) for j in store.journals(date, limit=1 if date is None else MAX_LIMIT)]
+        return envelope([asdict(j) for j in journals])
+
+    @tool(annotations=READ_ONLY)
+    def get_jorf_links(text_id: TextId) -> Envelope[list[Link]]:
+        """Liens déclarés par un texte publié au JO : textes qu'il cite, modifie, abroge (`source`),
+        et objets qui le modifient, l'abrogent ou le codifient (`cible`), dans JORF, LEGI ou d'autres fonds."""
+        return envelope([asdict(l) for l in store.links(text_id)])
+
+    @tool(annotations=READ_ONLY)
+    def search_jorf_texts(query: Query, nature: Nature = None, limit: Limit = 20,
+                          offset: Offset = 0) -> Envelope[list[PublishedTextHit]]:
+        """Recherche plein texte dans les titres et notices des textes publiés au JO, les plus pertinents d'abord."""
+        return envelope([asdict(h) for h in call(store.search_texts, query, nature, limit, offset)])
+
+    @tool(annotations=READ_ONLY)
+    def search_jorf_articles(query: Query, text_id: Annotated[str | None, Field(
+            description="Limiter à un texte JORFTEXT….")] = None, nature: Nature = None,
+            limit: Limit = 20, offset: Offset = 0) -> Envelope[list[PublishedArticleHit]]:
+        """Recherche plein texte dans les articles publiés au JO, les plus pertinents d'abord.
+        L'extrait encadre les termes trouvés par `**`."""
+        return envelope([asdict(h) for h in call(store.search_articles, query, text_id, nature, limit, offset)])
+
 
 def _decision_tools(mcp, stores):
     """Tools common to the fonds of decisions (CONSTIT, CASS, JADE), `stores` by key: the fonds is a parameter."""

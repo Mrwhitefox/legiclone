@@ -73,3 +73,20 @@
 - **Delta sans recouvrement ni suppression** dans la fixture : mise à jour et suppression testées sur des archives construites dans le test.
 - **Pièges de test** : bundle des fixtures renommé `legiclone-bundle-20261128` ; penser à `_serve` (exception d'import du fonds)
   en plus de `_sync` à l'étape 7, et à `docs/INSTALL.md` et l'ADR 0007.
+
+## JORF (5.5, 2026-11-29)
+- **Ni versionné ni décision** : `ETAT` toujours vide, vigueur `2999-01-01` partout. Troisième type « texte publié » (ADR 0009),
+  date de référence `DATE_PUBLI` ; l'état et la vigueur se lisent dans LEGI (`versions_legi`) quand `legi.sqlite` est présent.
+  Avant de copier un fonds modèle, vérifier avec `--stats` que ses notions (état, vigueur, versions) existent vraiment.
+- **Arborescence à plat** : le texte parent d'un article se lit dans le XML (`CONTEXTE/TEXTE/@cid`), pas dans le chemin.
+  Les dossiers annexes (`eli/`) sont ignorés : l'information est redondante.
+- **Un fichier, deux racines** : `TEXTELR` et `TEXTE_VERSION` remplissent la même ligne de `textes` → UPSERT partiel
+  (`ON CONFLICT DO UPDATE` sur les seules colonnes de chaque racine).
+- **Gros global (7 M de XML)** : les colonnes utilisées pour supprimer les lignes dépendantes doivent être indexées
+  dès le schéma, sinon l'import est quadratique (un DELETE par fichier). Les autres index `lc_*` restent après l'import.
+- **Tests de plan de requête** : les lancer sur une copie sans `sqlite_stat1`, car avec les statistiques d'une petite fixture SQLite préfère un SCAN.
+- **Renvoi vers un autre fonds** : la fixture LEGI ne contient pas les versions LEGI référencées par JORF. Le renvoi est
+  testé avec un faux store LEGI, et le lien interne n'est affiché que si la cible existe dans un fonds chargé.
+- **Web** : les routes propres au fonds (`/jorf…`) sont déclarées avant la route générique `/{fonds}`.
+- **Étape 7** : le delta le plus récent renomme le bundle des fixtures (`legiclone-bundle-20261129`). Les tests de
+  « fonds inconnu » utilisaient le nom du prochain fonds : prendre un nom qui ne sera jamais un fonds (`inconnu`).

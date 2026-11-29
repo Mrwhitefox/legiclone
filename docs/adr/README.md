@@ -8,7 +8,8 @@ Format court : contexte, décision, alternatives écartées, conséquences. Une 
 | [0002](0002-stockage-sqlite-fts5.md) | Stockage : SQLite et FTS5 | accepté |
 | [0003](0003-stack-python.md) | Stack applicative : Python | accepté |
 | [0004](0004-reutilisation-legi-py.md) | Réutilisation de legi.py, isolé derrière un module interne | accepté |
-| [0005](0005-import-fonds-hors-legi.md) | Import des fonds hors LEGI et modèle commun | accepté |
+| [0005](0005-import-fonds-hors-legi.md) | Import des fonds hors LEGI et modèle commun | accepté, modifié par 0009 |
 | [0006](0006-index-apres-import.md) | Index et index plein texte construits après chaque import | accepté |
 | [0007](0007-image-et-procedure-airgap.md) | Image de production et procédure airgap | accepté |
 | [0008](0008-adressage-par-fonds.md) | Adressage par fonds : URL, enveloppe, découverte des bases | accepté |
+| [0009](0009-jorf-textes-publies.md) | JORF : textes publiés, sans état ni vigueur | accepté |

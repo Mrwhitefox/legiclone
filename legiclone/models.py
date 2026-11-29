@@ -36,14 +36,15 @@ class CorpusInfo:
 class Document:
     """Summary common to every fonds (ADR 0005), whatever the kind of object.
 
-    Versioned texts (LEGI, JORF) are detailed by `Text` and `Article`; decisions (CASS, JADE, CONSTIT)
-    will have their own specialisation. `date` is the reference date: signature date of a text,
-    start of validity of an article version, date of a decision.
+    Versioned texts (LEGI) are detailed by `Text` and `Article`, published texts (JORF) by `PublishedText`
+    and `PublishedArticle`, decisions (CASS, JADE, CONSTIT) by `Decision`. `date` is the reference date:
+    signature date of a LEGI text, start of validity of an article version, publication date of a JORF object,
+    date of a decision.
     """
 
     fonds: str  # "LEGI"…
     id: str  # DILA identifier: LEGIARTI…, LEGITEXT…
-    kind: str  # "article", "texte", "decision"
+    kind: str  # "article", "texte", "journal", "decision"
     title: str | None
     nature: str | None
     date: str | None
@@ -105,7 +106,7 @@ class TocEntry:
 class TocNode:
     """A table of contents entry with its sub-entries (empty for articles)."""
 
-    entry: TocEntry
+    entry: "TocEntry | PublishedTocEntry"
     children: tuple["TocNode", ...]
 
 
@@ -246,3 +247,128 @@ class DecisionHit:
     title: str | None
     solution: str | None
     excerpt: str  # matched terms between `**`, "" when not a full-text hit
+
+
+# Published texts (JORF, ADR 0009): a publication date, neither state nor validity dates.
+
+
+@dataclass(frozen=True)
+class LegiVersion:
+    """The consolidated version (LEGI) of a JORF text or article, from the JORF `VERSIONS` block.
+
+    State and validity dates are read in the LEGI corpus loaded alongside (`in_legi`), never in the JORF XML:
+    they hold at `legi_corpus_date`. Without LEGI, or when LEGI does not know the id, they are `None`.
+    """
+
+    id: str  # LEGITEXT… or LEGIARTI…
+    cid: str | None  # LEGI text the version belongs to (when found in LEGI)
+    num: str | None
+    in_legi: bool
+    state: str | None
+    state_inferred: bool
+    valid_from: str | None
+    valid_until: str | None
+    legi_corpus_date: str | None
+
+
+@dataclass(frozen=True)
+class PublishedText:
+    """A text published in the Journal officiel (JORF). Blocks are plain text, "" when absent."""
+
+    id: str  # JORFTEXT…
+    nature: str | None  # ARRETE, DECRET, LOI, AVIS…
+    num: str | None
+    nor: str | None
+    title: str | None
+    full_title: str | None
+    signature_date: str | None
+    publication_date: str | None  # reference date (ADR 0009)
+    journal_id: str | None  # JORFCONT… of the Journal officiel that published it
+    journal_title: str | None  # e.g. "JORF n°0279 du 29 novembre 2026"
+    authority: str | None
+    ministry: str | None
+    eli: str | None
+    notice: str
+    visas: str
+    signatories: str
+    preparatory_work: str  # travaux préparatoires
+    abrogation: str
+    rectification: str
+    legi: tuple[LegiVersion, ...]
+
+
+@dataclass(frozen=True)
+class PublishedArticle:
+    id: str  # JORFARTI…
+    cid: str  # JORFTEXT…
+    num: str | None  # often None
+    text_title: str | None
+    publication_date: str | None
+    section_id: str | None  # JORFSCTA… directly containing the article
+    eli: str | None
+    text: str
+    legi: tuple[LegiVersion, ...]
+
+
+@dataclass(frozen=True)
+class PublishedTocEntry:
+    """An entry of a JORF text's table of contents (no dates: one version per text)."""
+
+    kind: str  # "section" or "article"
+    id: str  # JORFSCTA… or JORFARTI…
+    num: str | None
+    title: str | None  # section heading, None for articles
+    parent: str | None  # JORFSCTA…, None at the first level
+
+
+@dataclass(frozen=True)
+class PublishedSection:
+    id: str  # JORFSCTA…
+    cid: str
+    title: str | None
+    ancestors: tuple[SectionRef, ...]  # from the first level down to the direct parent
+
+
+@dataclass(frozen=True)
+class JournalEntry:
+    """An entry of the table of contents of a Journal officiel: a heading (`text_id` None) or a text."""
+
+    position: int
+    parent_position: int | None  # heading containing the entry
+    level: int | None
+    title: str | None
+    text_id: str | None  # JORFTEXT…
+    in_fonds: bool  # the text is in the JORF corpus loaded
+
+
+@dataclass(frozen=True)
+class Journal:
+    """An issue of the Journal officiel (JORF container)."""
+
+    id: str  # JORFCONT…
+    title: str | None
+    num: str | None
+    date: str | None  # publication date
+    eli: str | None
+    entries: tuple[JournalEntry, ...] = ()
+
+
+@dataclass(frozen=True)
+class PublishedTextHit:
+    id: str
+    nature: str | None
+    num: str | None
+    nor: str | None
+    title: str | None
+    publication_date: str | None
+    excerpt: str  # matched terms between `**`, "" when not a full-text hit
+
+
+@dataclass(frozen=True)
+class PublishedArticleHit:
+    id: str
+    cid: str
+    num: str | None
+    text_title: str | None
+    publication_date: str | None
+    excerpt: str

@@ -1,6 +1,6 @@
 # ADR 0005 — Import des fonds hors LEGI et modèle commun aux fonds
 
-- **Statut** : accepté
+- **Statut** : accepté, modifié par [ADR 0009](0009-jorf-textes-publies.md) (JORF)
 - **Date** : 2026-11-28
 
 ## Contexte

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_macros.html" import id %}
+{% from "_jorf.html" import legi_versions with context %}
+{% block title %}Article{% if a.num %} {{ a.num }}{% endif %} — {{ a.text_title or a.cid }}{% endblock %}
+{% block main %}
+<nav class="crumbs"><a href="/jorf">{{ corpus.fonds }}</a> › <a href="/jorf/textes/{{ a.cid|path }}">{{ a.text_title or a.cid }}</a>
+{%- if section %}{% for s in section.ancestors %} › <a href="/jorf/textes/{{ a.cid|path }}{{ qs(section=s.id) }}">{{ s.title or s.id }}</a>{% endfor %}
+ › <a href="/jorf/textes/{{ a.cid|path }}{{ qs(section=section.id) }}">{{ section.title or section.id }}</a>{% endif %}</nav>
+<h1>Article{% if a.num %} {{ a.num }}{% endif %}</h1>
+<dl class="meta">
+  <dt>Identifiant</dt><dd>{{ id(a.id) }}</dd>
+  <dt>Texte</dt><dd>{{ a.text_title or "—" }} {{ id(a.cid) }}</dd>
+  <dt>Publication</dt><dd>{{ a.publication_date or "date inconnue" }}</dd>
+</dl>
+{{ legi_versions(a.legi) }}
+<div class="article-text">{{ a.text }}</div>
+{% endblock %}

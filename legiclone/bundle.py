@@ -8,6 +8,7 @@ Layout::
       constit/   <global archive>  <deltas…>
       cass/      <global archive>  <deltas…>
       jade/      <global archive>  <deltas…>
+      jorf/      <global archive>  <deltas…>
 
 One directory per fonds, each with the most recent global archive and the deltas after it.
 The archives are the DILA files, unmodified. `SHA256SUMS` lists every other file of the bundle and is
@@ -32,6 +33,7 @@ from legiclone import __version__
 from legiclone.importers import cass as _cass
 from legiclone.importers import constit as _constit
 from legiclone.importers import jade as _jade
+from legiclone.importers import jorf as _jorf
 from legiclone.importers.legi import LegiImportError, import_legi
 
 BUNDLE_FORMAT = 1
@@ -88,6 +90,14 @@ FONDS_SPECS = {
         re.compile(r"JADE_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE),
         lambda db, d, fts, quiet: _jade.import_jade(db, d, fts),
         _jade.JadeImportError,
+    ),
+    # Same archive names as `legiclone.importers.jorf.find_archives`.
+    "jorf": FondsSpec(
+        "JORF",
+        re.compile(r"(?:.+_)?jorf_global_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE),
+        re.compile(r"JORF_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE),
+        lambda db, d, fts, quiet: _jorf.import_jorf(db, d, fts),
+        _jorf.JorfImportError,
     ),
 }
 ALL_FONDS = tuple(FONDS_SPECS)

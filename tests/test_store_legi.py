@@ -303,9 +303,11 @@ def test_search_refused_on_stale_index(legi_import, tmp_path):
 def test_legi_schema_confined():
     package = Path(__file__).parent.parent / "legiclone"
     allowed = {package / "store" / "legi.py", package / "importers" / "legi.py",
-               # cass.sqlite and jade.sqlite have their own `sommaires` and `liens` tables, unrelated to legi.py's.
+               # cass.sqlite, jade.sqlite and jorf.sqlite have their own tables (`sommaires`, `liens`, `textes`…),
+               # unrelated to legi.py's.
                package / "store" / "cass.py", package / "importers" / "cass.py",
-               package / "store" / "jade.py", package / "importers" / "jade.py"}
+               package / "store" / "jade.py", package / "importers" / "jade.py",
+               package / "store" / "jorf.py", package / "importers" / "jorf.py"}
     pattern = re.compile(
         r"\b(FROM|JOIN)\s+(articles|sections|textes\w*|sommaires|liens)\b|\b_reversed\b|^\s*(import|from)\s+legi\b",
         re.MULTILINE,

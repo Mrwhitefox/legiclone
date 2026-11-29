@@ -1,0 +1,62 @@
+{# Published texts (JORF, ADR 0009): publication date, never a state or validity of their own. #}
+{% from "_macros.html" import id, validity %}
+
+{# Consolidated versions (LEGI): state and validity only when read in the LEGI corpus loaded. #}
+{% macro legi_versions(versions) -%}
+{% if versions %}<p class="meta">Version consolidée (LEGI) :
+{% for v in versions %}
+  {% if v.in_legi %}<a href="/legi/{% if v.id.startswith('LEGIARTI') %}articles/{{ v.id|path }}{% else %}textes/{{ v.cid|path }}{% endif %}">{{ id(v.id) }}</a>
+  {{ validity(v) }} <small>(fonds LEGI, corpus du {{ v.legi_corpus_date }})</small>
+  {%- else %}{{ id(v.id) }} <small>(absente du fonds LEGI chargé)</small>{% endif %}{{ " ;" if not loop.last }}
+{% endfor %}</p>{% endif %}
+{%- endmacro %}
+
+{% macro article_block(a) -%}
+<article id="{{ a.id }}">
+  <p class="article-num"><a href="/jorf/articles/{{ a.id|path }}">Article{% if a.num %} {{ a.num }}{% endif %}</a></p>
+  <p class="meta">{{ id(a.id) }}</p>
+  {{ legi_versions(a.legi) }}
+  <div class="article-text">{{ a.text }}</div>
+</article>
+{%- endmacro %}
+
+{% macro section_title(e) -%}{{ e.title or e.num or e.id }}{%- endmacro %}
+
+{# Nested list of the sections and articles of `nodes`, as links. #}
+{% macro tree(nodes, cid) -%}
+<ul class="tree">
+{% for n in nodes %}{% set e = n.entry %}
+  {% if e.kind == 'section' %}
+  <li class="section"><a href="/jorf/textes/{{ cid|path }}{{ qs(section=e.id) }}">{{ section_title(e) }}</a>
+    {%- if n.children %}{{ tree(n.children, cid) }}{% endif %}</li>
+  {% else %}
+  <li class="article"><a href="/jorf/articles/{{ e.id|path }}">Article{% if e.num %} {{ e.num }}{% else %} {{ id(e.id) }}{% endif %}</a></li>
+  {% endif %}
+{% endfor %}
+</ul>
+{%- endmacro %}
+
+{# Text of the articles of `nodes`, under the headings of their sections (h3 to h6). #}
+{% macro content(nodes, articles, cid, level=3) -%}
+{% for n in nodes %}{% set e = n.entry %}
+  {% if e.kind == 'section' %}
+  <section class="sub">
+    <h{{ level }} id="{{ e.id }}"><a href="/jorf/textes/{{ cid|path }}{{ qs(section=e.id) }}">{{ section_title(e) }}</a></h{{ level }}>
+    <p class="meta">{{ id(e.id) }}</p>
+    {{ content(n.children, articles, cid, [level + 1, 6]|min) }}
+  </section>
+  {% elif articles[e.id] %}
+  {{ article_block(articles[e.id]) }}
+  {% endif %}
+{% endfor %}
+{%- endmacro %}
+
+{# A text in a list: title, identifier, nature, NOR, publication date. #}
+{% macro text_hit(h) -%}
+<a href="/jorf/textes/{{ h.id|path }}">{{ h.title or h.id }}</a>
+<div class="meta">{{ id(h.id) }}{% if h.nature %} — {{ h.nature }}{% endif %}{% if h.num %} n° {{ h.num }}{% endif %}
+{%- if h.nor %} — NOR {{ h.nor }}{% endif %} — {% if h.publication_date %}publié le {{ h.publication_date }}{% else %}date de publication inconnue{% endif %}</div>
+{% if h.excerpt %}<p class="excerpt">{{ h.excerpt|excerpt }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro journal_title(j) -%}{{ j.title or j.id }}{% if j.date and not j.title %} du {{ j.date }}{% endif %}{%- endmacro %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import id %}
+{% from "_jorf.html" import journal_title with context %}
+{% macro entries(nodes) -%}
+<ul class="tree">
+{% for n in nodes %}{% set e = n.entry %}
+  {% if e.text_id %}
+  <li class="article">{% if e.in_fonds %}<a href="/jorf/textes/{{ e.text_id|path }}">{{ e.title or e.text_id }}</a>{% else %}{{ e.title or "Texte" }} <small>(absent du fonds chargé)</small>{% endif %} {{ id(e.text_id) }}</li>
+  {% else %}
+  <li class="section">{{ e.title or "—" }}{% if n.children %}{{ entries(n.children) }}{% endif %}</li>
+  {% endif %}
+{% endfor %}
+</ul>
+{%- endmacro %}
+{% block title %}{{ journal_title(journal) }}{% endblock %}
+{% block main %}
+<nav class="crumbs"><a href="/jorf">{{ corpus.fonds }}</a> › <a href="/jorf/jo">Numéros</a></nav>
+<h1>{{ journal_title(journal) }}</h1>
+<dl class="meta">
+  <dt>Identifiant</dt><dd>{{ id(journal.id) }}</dd>
+  {% if journal.num %}<dt>Numéro</dt><dd>{{ journal.num }}</dd>{% endif %}
+  <dt>Date de publication</dt><dd>{{ journal.date or "date inconnue" }}</dd>
+</dl>
+<h2>Sommaire</h2>
+{% if nodes %}{{ entries(nodes) }}{% else %}<p>Sommaire vide.</p>{% endif %}
+{% endblock %}

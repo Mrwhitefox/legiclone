@@ -6,6 +6,7 @@ source and the corpus date (footer), and every result its DILA identifier: with 
 for a versioned text (LEGI), with its decision date for a decision (CONSTIT, CASS, JADE).
 """
 
+import re
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -15,10 +16,12 @@ from fastapi.staticfiles import StaticFiles
 from markupsafe import Markup, escape
 from starlette.templating import Jinja2Templates
 
+from legiclone.store.jorf import tree_article_ids
 from legiclone.store.legi import SearchUnavailable
 
 HERE = Path(__file__).parent
 PAGE_SIZE = 20
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 MAX_SECTION_ARTICLES = 500  # beyond this, a section page shows its tree instead of the articles' text
 CSP = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'"
 
@@ -107,7 +110,7 @@ def _router():
         store = _legi(request)
         codes = store.codes() if store else []
         return render(request, "home.html", store=store, page_fonds=False, legi=store,
-                      decision_stores=_decision_stores(request),
+                      decision_stores=_decision_stores(request), jorf=_jorf(request),
                       unsearchable=[s.corpus.fonds for s in library.stores() if not s.search_available],
                       codes_in_force=[c for c in codes if c.state == "VIGUEUR"],
                       other_codes=[c for c in codes if c.state != "VIGUEUR"])
@@ -125,9 +128,10 @@ def _router():
         choices = _search_choices(request)
         if type not in {value for value, _ in choices}:
             type = choices[0][0]
-        decisions = type not in ("articles", "textes")
-        store = library.get(type) if decisions else _legi(request)
-        at = None if decisions else date or None
+        jorf = type in ("jorf-textes", "jorf-articles")
+        decisions = type not in ("articles", "textes") and not jorf
+        store = library.get(type) if decisions else _jorf(request) if jorf else _legi(request)
+        at = None if decisions or jorf else date or None
         page = max(1, page)
         hits, error = [], None
         if q.strip():
@@ -135,6 +139,9 @@ def _router():
             try:
                 if decisions:
                     hits = store.search(q, limit=PAGE_SIZE + 1, offset=offset)
+                elif jorf:
+                    find = store.search_texts if type == "jorf-textes" else store.search_articles
+                    hits = find(q, limit=PAGE_SIZE + 1, offset=offset)
                 else:
                     find = store.search_texts if type == "textes" else store.search_articles
                     hits = find(q, at=at, limit=PAGE_SIZE + 1, offset=offset)
@@ -143,7 +150,7 @@ def _router():
             except ValueError as e:
                 error = str(e)
         return render(request, "search.html", store=store, q=q, type=type, at=at, page=page, error=error,
-                      decisions=decisions, hits=hits[:PAGE_SIZE], has_next=len(hits) > PAGE_SIZE)
+                      decisions=decisions, jorf=jorf, hits=hits[:PAGE_SIZE], has_next=len(hits) > PAGE_SIZE)
 
     @r.get("/legi/textes/{cid}")
     def text(request: Request, cid: str, date: str = "", section: str = ""):
@@ -165,7 +172,7 @@ def _router():
         else:
             # Inside the tree: the text of every article of the section and of its sub-sections.
             tree = store.toc_tree(cid, section, at)
-            ids = list(_article_ids(tree))
+            ids = list(tree_article_ids(tree))
         too_big = len(ids) > MAX_SECTION_ARTICLES
         articles = {} if too_big else store.articles(ids)
         return render(request, "text.html", text=version, at=at, section=current, nodes=tree,
@@ -187,6 +194,77 @@ def _router():
         if article is None:
             return render_error(request, 404, f"Article {article_id} introuvable.")
         return _article_page(request, article, None)
+
+    # Published texts (JORF): a publication date, neither state nor validity (ADR 0009).
+    # Declared before `/{fonds}`, which would take `/jorf` for a fonds of decisions.
+
+    @r.get("/jorf")
+    def jorf_home(request: Request, nor: str = "", num: str = "", nature: str = "", date: str = "", page: int = 1):
+        store = _jorf(request)
+        if store is None:
+            return render_error(request, 404, "Page introuvable.")
+        page = max(1, page)
+        criteria = {"nor": nor.strip(), "num": num.strip(), "nature": nature, "date": date}
+        if date and not _DATE_RE.fullmatch(date):
+            return render_error(request, 422, f"Date invalide : {date!r} (format attendu AAAA-MM-JJ).")
+        hits = store.find_texts(**{k: v or None for k, v in criteria.items()},
+                                limit=PAGE_SIZE + 1, offset=(page - 1) * PAGE_SIZE)
+        if (nor.strip() or num.strip()) and len(hits) == 1:
+            return RedirectResponse(f"/jorf/textes/{quote(hits[0].id, safe='')}", status_code=302)
+        return render(request, "jorf_home.html", hits=hits[:PAGE_SIZE], has_next=len(hits) > PAGE_SIZE, page=page,
+                      criteria=criteria, searched=any(criteria.values()), natures=store.natures(),
+                      journals=[] if any(criteria.values()) else store.journals(limit=5))
+
+    @r.get("/jorf/jo")
+    def journals(request: Request, date: str = "", page: int = 1):
+        store = _jorf(request)
+        if store is None:
+            return render_error(request, 404, "Page introuvable.")
+        if date and not _DATE_RE.fullmatch(date):
+            return render_error(request, 422, f"Date invalide : {date!r} (format attendu AAAA-MM-JJ).")
+        page = max(1, page)
+        found = store.journals(date or None, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE)
+        return render(request, "journals.html", journals=found[:PAGE_SIZE], has_next=len(found) > PAGE_SIZE,
+                      page=page, date=date)
+
+    @r.get("/jorf/jo/{journal_id}")
+    def journal(request: Request, journal_id: str):
+        store = _jorf(request)
+        j = store.journal(journal_id) if store else None
+        if j is None:
+            return render_error(request, 404, f"Journal officiel {journal_id} introuvable.")
+        return render(request, "journal.html", journal=j, nodes=_journal_tree(j.entries))
+
+    @r.get("/jorf/textes/{text_id}")
+    def jorf_text(request: Request, text_id: str, section: str = ""):
+        store = _jorf(request)
+        text = store.text(text_id) if store else None
+        if text is None:
+            return render_error(request, 404, f"Texte {text_id} introuvable.")
+        current = None
+        if section:
+            current = store.section(section)
+            if current is None or current.cid != text_id:
+                return render_error(request, 404, f"Section {section} introuvable dans ce texte.")
+        tree = store.toc_tree(text_id, section or None)
+        ids = store.article_ids(text_id, section or None)
+        too_big = len(ids) > MAX_SECTION_ARTICLES
+        articles = {} if too_big else store.articles(ids)
+        in_tree = set(tree_article_ids(tree))
+        library = request.app.state.library
+        return render(request, "jorf_text.html", text=text, section=current, nodes=tree, articles=articles,
+                      orphans=[articles[i] for i in ids if i not in in_tree and i in articles],
+                      too_big=too_big, article_count=len(ids),
+                      links=[] if current else [(l, _object_href(library, l.other_id)) for l in store.links(text_id)])
+
+    @r.get("/jorf/articles/{article_id}")
+    def jorf_article(request: Request, article_id: str):
+        store = _jorf(request)
+        a = store.article(article_id) if store else None
+        if a is None:
+            return render_error(request, 404, f"Article {article_id} introuvable.")
+        return render(request, "jorf_article.html", a=a,
+                      section=store.section(a.section_id) if a.section_id else None)
 
     # Fonds of decisions (CONSTIT…): no state, no validity, a decision date (ADR 0005).
 
@@ -225,6 +303,37 @@ def _router():
     return r
 
 
+def _jorf(request):
+    return request.app.state.library.get("jorf")
+
+
+_JORF_PATHS = {"JORFTEXT": "textes", "JORFARTI": "articles", "JORFCONT": "jo"}
+
+
+def _object_href(library, object_id):
+    """URL of a DILA object in a fonds loaded (JORF, LEGI), or None: never a link to a missing page."""
+    if not object_id:
+        return None
+    jorf, legi = library.get("jorf"), library.get("legi")
+    if object_id[:8] in _JORF_PATHS and jorf is not None and jorf.document(object_id):
+        return f"/jorf/{_JORF_PATHS[object_id[:8]]}/{quote(object_id, safe='')}"
+    if object_id.startswith("LEGIARTI") and legi is not None and legi.article(object_id):
+        return f"/legi/articles/{quote(object_id, safe='')}"
+    if object_id.startswith("LEGITEXT") and legi is not None and (t := legi.text_version(object_id)):
+        return f"/legi/textes/{quote(t.cid, safe='')}"
+    return None
+
+
+def _journal_tree(entries):
+    """Entries of a Journal officiel as nested `{"entry", "children"}`, following `parent_position`."""
+    nodes, roots = {}, []
+    for e in entries:
+        node = nodes[e.position] = {"entry": e, "children": []}
+        parent = nodes.get(e.parent_position)
+        (parent["children"] if parent else roots).append(node)
+    return roots
+
+
 def _decision_stores(request):
     return [s for s in request.app.state.library.stores() if s.kind == "decisions"]
 
@@ -238,15 +347,10 @@ def _search_choices(request):
     """(value of the `type` parameter, label) of each place the common search can look into."""
     choices = [("articles", "dans les articles (LEGI)"), ("textes", "dans les titres des textes (LEGI)")] \
         if _legi(request) else []
+    if _jorf(request):
+        choices += [("jorf-textes", "dans les titres et notices des textes du JO (JORF)"),
+                    ("jorf-articles", "dans les articles du JO (JORF)")]
     return choices + [(s.corpus.key, f"dans les décisions ({s.corpus.fonds})") for s in _decision_stores(request)]
-
-
-def _article_ids(nodes):
-    for node in nodes:
-        if node.entry.kind == "article":
-            yield node.entry.id
-        else:
-            yield from _article_ids(node.children)
 
 
 def _article_page(request, article, at):

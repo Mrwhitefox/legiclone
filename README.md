@@ -22,7 +22,7 @@ Voir [docs/INSTALL.md](docs/INSTALL.md). En résumé :
 
 `python -m legiclone serve` (options `--data-dir`, `--db`, `--fts`, `--host`, `--port`) sert l'API (`/api/<fonds>/…`), le serveur MCP (`/mcp`) et le site web (`/`) sur `http://127.0.0.1:8000`.
 Il ouvre chaque fonds dont la base `<fonds>.sqlite` (et l'index `<fonds>-fts.sqlite`) est présente dans le répertoire de données (ADR 0008) .
-Les pages web d'un fonds sont préfixées de même (`/legi/textes/{cid}`, `/legi/articles/{LEGIARTI…}`, `/constit/decisions/{CONSTEXT…}`, `/constit/decisions?numero=`, `/cass/decisions/{JURITEXT…}`, `/cass/decisions?numero=`, `/jade/decisions/{CETATEXT…}`, `/jade/decisions?numero=`) ; les anciennes URL sans préfixe redirigent (301).
+Les pages web d'un fonds sont préfixées de même (`/legi/textes/{cid}`, `/legi/articles/{LEGIARTI…}`, `/jorf` (recherche par NOR, numéro, nature, date), `/jorf/textes/{JORFTEXT…}`, `/jorf/articles/{JORFARTI…}`, `/jorf/jo/{JORFCONT…}`, `/constit/decisions/{CONSTEXT…}`, `/constit/decisions?numero=`, `/cass/decisions/{JURITEXT…}`, `/cass/decisions?numero=`, `/jade/decisions/{CETATEXT…}`, `/jade/decisions?numero=`) ; les anciennes URL sans préfixe redirigent (301).
 Toute réponse d'un fonds est une enveloppe `{"fonds", "source", "corpus_date", "data"}` (ou `"error"` en cas d'erreur), avec la date du corpus **de ce fonds**.
 Hors d'un fonds (`/api/corpus`, route inconnue), chaque fonds chargé est cité avec sa source et sa date (`"data"` ou `"corpora"`).
 Le schéma OpenAPI est servi sur `/api/openapi.json`. Swagger UI et ReDoc sont désactivés, car ils chargent leurs ressources depuis un CDN.
@@ -41,6 +41,15 @@ Le schéma OpenAPI est servi sur `/api/openapi.json`. Swagger UI et ReDoc sont d
 | `GET /api/legi/links/{id}` | liens d'un article ou d'un texte (cite, modifie, abroge…) |
 | `GET /api/legi/search/articles?q=&cid=&state=&date=&limit=&offset=` | recherche plein texte dans les articles |
 | `GET /api/legi/search/texts?q=&nature=&state=&date=&limit=&offset=` | recherche dans les titres des textes |
+| `GET /api/jorf/corpus` | corpus JORF (Journal officiel) chargé, date, disponibilité de la recherche |
+| `GET /api/jorf/texts/{JORFTEXT…}` | texte publié : nature, NOR, signature, publication, JO, visas, signataires, version consolidée LEGI |
+| `GET /api/jorf/texts?nor=&num=&nature=&date=&limit=&offset=` | textes par NOR, numéro, nature ou date de publication ; sans critère, les derniers publiés |
+| `GET /api/jorf/texts/{JORFTEXT…}/toc?parent=` | sommaire, niveau par niveau |
+| `GET /api/jorf/texts/{JORFTEXT…}/articles?section=&limit=&offset=` | articles dans l'ordre de lecture, avec leur texte |
+| `GET /api/jorf/articles/{JORFARTI…}`, `/api/jorf/sections/{JORFSCTA…}` | article, section avec ses sections parentes |
+| `GET /api/jorf/links/{JORFTEXT…}` | liens déclarés par un texte |
+| `GET /api/jorf/journals?date=&limit=&offset=`, `/api/jorf/journals/{JORFCONT…}` | numéros du JO, sommaire d'un numéro |
+| `GET /api/jorf/search/texts?q=&nature=`, `/api/jorf/search/articles?q=&cid=&nature=` | recherche plein texte (titres et notices ; articles) |
 | `GET /api/constit/corpus` | corpus CONSTIT chargé, date, disponibilité de la recherche |
 | `GET /api/constit/decisions/{CONSTEXT…}` | décision : numéro, nature, date, solution, ECLI, loi contrôlée, texte |
 | `GET /api/constit/decisions?numero=&nature=` | décisions portant un numéro (« 2010-1 », « 2010-1 QPC ») ; un numéro n'est pas unique |
@@ -58,6 +67,8 @@ Le schéma OpenAPI est servi sur `/api/openapi.json`. Swagger UI et ReDoc sont d
 | `GET /api/jade/search?q=&nature=&limit=&offset=` | recherche plein texte (titre, sommaire, texte) |
 
 Une décision n'a ni état ni dates de vigueur : elle porte la date de la décision (ADR 0005).
+Un texte JORF non plus : il porte sa date de publication ; l'état et la vigueur de sa version consolidée (`legi`) sont lus dans LEGI
+si ce fonds est chargé, avec sa date de corpus (`legi_corpus_date`, ADR 0009).
 
 Codes d'erreur : 404 (introuvable), 422 (paramètre ou date invalide), 503 (index plein texte absent ou périmé).
 
@@ -86,6 +97,12 @@ Les outils, tous en lecture seule, reprennent l'API REST :
 | `get_links(object_id)` | liens d'un article ou d'un texte |
 | `search_articles(query, cid, state, date, limit, offset)` | recherche plein texte dans les articles |
 | `search_texts(query, nature, state, date, limit, offset)` | recherche dans les titres des textes |
+| `get_jorf_text(text_id)` | texte publié au JO, avec sa version consolidée LEGI |
+| `get_jorf_toc(text_id)`, `get_jorf_text_articles(text_id, section_id, limit, offset)` | sommaire complet ; articles avec leur texte |
+| `get_jorf_article(article_id)`, `get_jorf_links(text_id)` | article JORFARTI… ; liens d'un texte |
+| `find_jorf_texts(nor, num, nature, date, limit, offset)` | textes par NOR, numéro, nature ou date de publication |
+| `get_journal(journal_id, date)` | numéro(s) du JO avec leur sommaire (défaut : le plus récent) |
+| `search_jorf_texts(query, nature, …)`, `search_jorf_articles(query, text_id, nature, …)` | recherche plein texte dans le JORF |
 | `get_decision(fonds, decision_id)` | décision par identifiant (CONSTEXT…), avec son texte |
 | `find_decisions(fonds, number, nature)` | décisions portant un numéro (il peut y en avoir plusieurs) |
 | `search_decisions(fonds, query, nature, limit, offset)` | recherche plein texte dans les décisions |

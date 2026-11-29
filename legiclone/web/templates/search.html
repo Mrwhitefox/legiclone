@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import validity, id, date_field, decision_hit, search_types with context %}
+{% from "_jorf.html" import text_hit with context %}
 {% block title %}Recherche{% if q %} : {{ q }}{% endif %}{% endblock %}
 {% block main %}
 <h1>Recherche</h1>
@@ -17,7 +18,13 @@
 <ol class="hits" start="{{ (page - 1) * 20 + 1 }}">
 {% for h in hits %}
   <li>
-  {% if decisions %}
+  {% if jorf and type == "jorf-textes" %}
+    {{ text_hit(h) }}
+  {% elif jorf %}
+    <a href="/jorf/articles/{{ h.id|path }}">Article{% if h.num %} {{ h.num }}{% endif %}{% if h.text_title %} — {{ h.text_title }}{% endif %}</a>
+    <div class="meta">{{ id(h.id) }} — {% if h.publication_date %}publié le {{ h.publication_date }}{% else %}date de publication inconnue{% endif %}</div>
+    <p class="excerpt">{{ h.excerpt|excerpt }}</p>
+  {% elif decisions %}
     {{ decision_hit(h, corpus.key) }}
   {% elif type == 'textes' %}
     <a href="{{ base }}/textes/{{ h.cid|path }}{{ qs(date=at) }}">{{ h.title }}</a>

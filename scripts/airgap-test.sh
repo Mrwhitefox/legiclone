@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Test de bout en bout de la procédure airgap sur les fixtures, SANS RÉSEAU (ADR 0007).
 # À lancer sur l'hôte (Docker seulement) : scripts/airgap-test.sh
-#   1. clé de signature jetable, bundle signé des fixtures LEGI, CONSTIT, CASS et JADE (sync --no-download) ;
+#   1. clé de signature jetable, bundle signé des fixtures LEGI, CONSTIT, CASS, JADE et JORF (sync --no-download) ;
 #   2. import du bundle (tous ses fonds) avec le service compose `import` (network_mode: none) ;
 #   3. un bundle altéré est refusé ;
 #   4. serve sans réseau, puis requêtes depuis le conteneur : API, page d'accueil, MCP.
@@ -79,6 +79,10 @@ jade = json.load(urllib.request.urlopen(base + '/api/jade/corpus'))
 assert jade['corpus_date'] == '2026-11-28' and jade['data']['search_available'], jade
 ce = json.load(urllib.request.urlopen(base + '/api/jade/decisions/CETATEXT000025402136'))
 assert ce['data']['id'] == 'CETATEXT000025402136', ce
+jorf = json.load(urllib.request.urlopen(base + '/api/jorf/corpus'))
+assert jorf['corpus_date'] == '2026-11-29' and jorf['data']['search_available'], jorf
+txt = json.load(urllib.request.urlopen(base + '/api/jorf/texts/JORFTEXT000055160377'))
+assert txt['data']['id'] == 'JORFTEXT000055160377', txt
 assert b'LegiClone' in urllib.request.urlopen(base + '/').read()
 req = urllib.request.Request(base + '/mcp', method='POST',
     data=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}).encode(),
@@ -86,7 +90,7 @@ req = urllib.request.Request(base + '/mcp', method='POST',
 tools = json.load(urllib.request.urlopen(req))['result']['tools']
 assert any(t['name'] == 'get_article_at' for t in tools), tools
 assert any(t['name'] == 'get_decision' for t in tools), tools
-print('API, web et MCP : OK (LEGI du', corpus['corpus_date'] + ', CONSTIT du', constit['corpus_date'] + ', CASS du', cass['corpus_date'] + ', JADE du', jade['corpus_date'] + ')')
+print('API, web et MCP : OK (LEGI du', corpus['corpus_date'] + ', CONSTIT du', constit['corpus_date'] + ', CASS du', cass['corpus_date'] + ', JADE du', jade['corpus_date'] + ', JORF du', jorf['corpus_date'] + ')')
 "
 
 step "Succès : procédure airgap validée sans réseau"

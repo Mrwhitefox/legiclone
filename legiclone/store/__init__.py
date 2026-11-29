@@ -14,7 +14,7 @@ class Store(Protocol):
     """What every fonds store provides, whatever its schema."""
 
     corpus: CorpusInfo
-    kind: str  # "texts" (LEGI, JORF) or "decisions" (CONSTIT, CASS, JADE), ADR 0005
+    kind: str  # "texts" (LEGI), "published" (JORF, ADR 0009) or "decisions" (CONSTIT, CASS, JADE), ADR 0005
 
     @property
     def search_available(self) -> bool: ...
@@ -32,12 +32,13 @@ def _store_classes():
     from legiclone.store.cass import CassStore
     from legiclone.store.constit import ConstitStore
     from legiclone.store.jade import JadeStore
+    from legiclone.store.jorf import JorfStore
     from legiclone.store.legi import LegiStore
 
-    return {"legi": LegiStore, "constit": ConstitStore, "cass": CassStore, "jade": JadeStore}
+    return {"legi": LegiStore, "jorf": JorfStore, "constit": ConstitStore, "cass": CassStore, "jade": JadeStore}
 
 
-FONDS = ("legi", "constit", "cass", "jade")  # known fonds keys, in display order
+FONDS = ("legi", "jorf", "constit", "cass", "jade")  # known fonds keys, in display order
 
 
 class Library:
@@ -60,6 +61,8 @@ class Library:
             raise
         if not stores:
             raise NoCorpus("Aucun fonds à ouvrir.")
+        if "jorf" in stores and "legi" in stores:
+            stores["jorf"].legi = stores["legi"]  # state and validity of the consolidated versions (ADR 0009)
         return cls(stores)
 
     @classmethod

@@ -18,10 +18,11 @@ from legiclone.importers.constit import ConstitImportError
 from legiclone.store.cass import CassStore
 from legiclone.store.constit import ConstitStore
 from legiclone.store.jade import JadeStore
+from legiclone.store.jorf import JorfStore
 from legiclone.store.legi import LegiStore
 from tests.conftest import (
     CASS_DELTA_ARCHIVE, CASS_GLOBAL_ARCHIVE, CONSTIT_DELTA_ARCHIVE, CONSTIT_GLOBAL_ARCHIVE, DELTA_ARCHIVE, FIXTURES,
-    GLOBAL_ARCHIVE, JADE_DELTA_ARCHIVE, JADE_GLOBAL_ARCHIVE,
+    GLOBAL_ARCHIVE, JADE_DELTA_ARCHIVE, JADE_GLOBAL_ARCHIVE, JORF_DELTA_ARCHIVE, JORF_GLOBAL_ARCHIVE,
 )
 
 ARCHIVES = {
@@ -29,6 +30,7 @@ ARCHIVES = {
     "constit": (CONSTIT_GLOBAL_ARCHIVE, CONSTIT_DELTA_ARCHIVE),
     "cass": (CASS_GLOBAL_ARCHIVE, CASS_DELTA_ARCHIVE),
     "jade": (JADE_GLOBAL_ARCHIVE, JADE_DELTA_ARCHIVE),
+    "jorf": (JORF_GLOBAL_ARCHIVE, JORF_DELTA_ARCHIVE),
 }
 BUNDLE_FILES = sorted([MANIFEST, *(f"{fonds}/{name}" for fonds, names in ARCHIVES.items() for name in names)])
 
@@ -52,7 +54,7 @@ def keys(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def tarballs(tmp_path_factory):
-    """LEGI, CONSTIT, CASS and JADE archives of the fixtures in one directory, as in `data/tarballs`."""
+    """LEGI, CONSTIT, CASS, JADE and JORF archives of the fixtures in one directory, as in `data/tarballs`."""
     d = tmp_path_factory.mktemp("all_tarballs")
     for names in ARCHIVES.values():
         for name in names:
@@ -95,7 +97,7 @@ def test_select_requires_global(tmp_path, fonds, delta):
 
 
 def test_bundle_layout(signed_bundle):
-    assert signed_bundle.name == "legiclone-bundle-20261128"  # most recent archive of all fonds
+    assert signed_bundle.name == "legiclone-bundle-20261129"  # most recent archive of all fonds
     files = sorted(p.relative_to(signed_bundle).as_posix() for p in signed_bundle.rglob("*") if p.is_file())
     assert files == sorted([SUMS, SIG, *BUNDLE_FILES])
     manifest = json.loads((signed_bundle / MANIFEST).read_text())
@@ -117,6 +119,10 @@ def test_bundle_layout(signed_bundle):
         "jade": {
             "global": JADE_GLOBAL_ARCHIVE, "deltas": [JADE_DELTA_ARCHIVE],
             "last_update": "20261128-212330", "corpus_date": "2026-11-28",
+        },
+        "jorf": {
+            "global": JORF_GLOBAL_ARCHIVE, "deltas": [JORF_DELTA_ARCHIVE],
+            "last_update": "20261129-002258", "corpus_date": "2026-11-29",
         },
     }
     listed = [line.split("  ", 1)[1] for line in (signed_bundle / SUMS).read_text().splitlines()]
@@ -145,7 +151,7 @@ def test_bundle_missing_fonds(legi_tarballs, keys, tmp_path):
 
 def test_bundle_unknown_fonds(tarballs, keys, tmp_path):
     with pytest.raises(BundleError, match="invalides"):
-        build_bundle(tarballs, tmp_path, keys[0], ["legi", "jorf"])
+        build_bundle(tarballs, tmp_path, keys[0], ["legi", "inconnu"])
 
 
 def test_bundle_already_exists(signed_bundle, tarballs, keys):
@@ -165,6 +171,7 @@ def test_verify_ok(signed_bundle, keys):
     assert fonds["constit"]["last_update"] == "20261123-213608"
     assert fonds["cass"]["last_update"] == "20261125-221117"
     assert fonds["jade"]["last_update"] == "20261128-212330"
+    assert fonds["jorf"]["last_update"] == "20261129-002258"
 
 
 def _tamper_archive(b, keys=None, path=f"legi/{DELTA_ARCHIVE}"):
@@ -203,6 +210,7 @@ def _edit_manifest(b, keys, edit):
         (lambda b, k: _tamper_archive(b, k, f"constit/{CONSTIT_DELTA_ARCHIVE}"), "Empreinte SHA-256 invalide"),
         (lambda b, k: _tamper_archive(b, k, f"cass/{CASS_DELTA_ARCHIVE}"), "Empreinte SHA-256 invalide"),
         (lambda b, k: _tamper_archive(b, k, f"jade/{JADE_DELTA_ARCHIVE}"), "Empreinte SHA-256 invalide"),
+        (lambda b, k: _tamper_archive(b, k, f"jorf/{JORF_DELTA_ARCHIVE}"), "Empreinte SHA-256 invalide"),
         (lambda b, k: (b / "legi" / "LEGI_20261120-000000.tar.gz").write_bytes(b"x"), "non signés"),
         (lambda b, k: (b / "legi" / "lien").symlink_to(b / MANIFEST), "non signés"),
         (lambda b, k: (b / "legi" / DELTA_ARCHIVE).unlink(), "manquants"),
@@ -215,11 +223,12 @@ def _edit_manifest(b, keys, edit):
         (lambda b, k: _edit_manifest(b, k, lambda m: m["fonds"]["legi"].update(deltas=[])),
          "MANIFEST.json ne correspond pas"),
         (lambda b, k: _edit_manifest(b, k, lambda m: m["fonds"].pop("constit")), "MANIFEST.json ne correspond pas"),
-        (lambda b, k: _edit_manifest(b, k, lambda m: m["fonds"].update(jorf=m["fonds"].pop("constit"))),
-         "Fonds inconnus dans MANIFEST.json : jorf"),
+        (lambda b, k: _edit_manifest(b, k, lambda m: m["fonds"].update(inconnu=m["fonds"].pop("constit"))),
+         "Fonds inconnus dans MANIFEST.json : inconnu"),
         (lambda b, k: _edit_manifest(b, k, lambda m: m.update(fonds={})), "aucun fonds"),
     ],
-    ids=["archive-modifiee", "archive-constit-modifiee", "archive-cass-modifiee", "archive-jade-modifiee", "fichier-en-trop", "lien-symbolique", "fichier-manquant",
+    ids=["archive-modifiee", "archive-constit-modifiee", "archive-cass-modifiee", "archive-jade-modifiee", "archive-jorf-modifiee",
+         "fichier-en-trop", "lien-symbolique", "fichier-manquant",
          "fonds-manquant", "signature-absente", "sums-modifie", "chemin-parent", "chemin-absolu", "ligne-mal-formee",
          "manifest-incoherent", "manifest-sans-constit", "fonds-inconnu", "manifest-vide"],
 )
@@ -250,12 +259,13 @@ def test_verify_refuses_file_instead_of_directory(tmp_path, keys):
 def test_import_bundle_end_to_end(signed_bundle, keys, tmp_path):
     data = tmp_path / "data"
     manifest, corpora = import_bundle(signed_bundle, keys[1], data, quiet=True)
-    assert list(corpora) == ["legi", "constit", "cass", "jade"]
+    assert list(corpora) == ["legi", "constit", "cass", "jade", "jorf"]
     for fonds, corpus in corpora.items():
         assert corpus.last_update == manifest["fonds"][fonds]["last_update"]
     assert corpora["constit"].last_update == "20261123-213608"
     assert corpora["cass"].last_update == "20261125-221117"
     assert corpora["jade"].last_update == "20261128-212330"
+    assert corpora["jorf"].last_update == "20261129-002258"
     with LegiStore(data / "legi.sqlite", data / "legi-fts.sqlite") as store:
         assert store.search_available
     with ConstitStore(data / "constit.sqlite", data / "constit-fts.sqlite") as store:
@@ -263,6 +273,8 @@ def test_import_bundle_end_to_end(signed_bundle, keys, tmp_path):
     with CassStore(data / "cass.sqlite", data / "cass-fts.sqlite") as store:
         assert store.search_available
     with JadeStore(data / "jade.sqlite", data / "jade-fts.sqlite") as store:
+        assert store.search_available
+    with JorfStore(data / "jorf.sqlite", data / "jorf-fts.sqlite") as store:
         assert store.search_available
     # re-importing the same bundle changes nothing: the archives already applied are skipped
     before = {p.name: p.read_bytes() for p in data.glob("constit*.sqlite")}
@@ -296,7 +308,7 @@ def test_cli_sync_and_import(tarballs, keys, tmp_path, capsys):
     out = tmp_path / "bundles"
     assert main(["sync", "--no-download", "--key", str(keys[0]), "--tarballs", str(tarballs),
                  "--out", str(out)]) == 0
-    bundle = out / "legiclone-bundle-20261128"
+    bundle = out / "legiclone-bundle-20261129"
     assert "Bundle signé" in capsys.readouterr().out
     data = tmp_path / "data"
     assert main(["import", "bundle", str(bundle), "--allowed-signers", str(keys[1]), "--data-dir", str(data)]) == 0
@@ -305,6 +317,7 @@ def test_cli_sync_and_import(tarballs, keys, tmp_path, capsys):
     assert "Import CONSTIT terminé : corpus du 2026-11-23" in printed
     assert "Import CASS terminé : corpus du 2026-11-25" in printed
     assert "Import JADE terminé : corpus du 2026-11-28" in printed
+    assert "Import JORF terminé : corpus du 2026-11-29" in printed
     _tamper_archive(bundle)
     assert main(["import", "bundle", str(bundle), "--allowed-signers", str(keys[1]), "--data-dir", str(data)]) == 1
     assert "Bundle refusé : Empreinte SHA-256 invalide" in capsys.readouterr().err
@@ -322,7 +335,7 @@ def test_cli_sync_single_fonds(legi_tarballs, keys, tmp_path, capsys):
 
 def test_cli_sync_unknown_fonds(keys, capsys):
     with pytest.raises(SystemExit):
-        main(["sync", "--no-download", "--fonds", "legi,jorf", "--key", str(keys[0])])
+        main(["sync", "--no-download", "--fonds", "legi,inconnu", "--key", str(keys[0])])
     assert "fonds attendus" in capsys.readouterr().err
 
 

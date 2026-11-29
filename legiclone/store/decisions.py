@@ -1,4 +1,5 @@
-"""What the stores of decisions (CONSTIT, CASS, JADE) share: opening, checks and full-text index (ADR 0005, 0006).
+"""What the stores of decisions (CONSTIT, CASS, JADE) and of published texts (JORF) share:
+opening, checks and full-text index (ADR 0005, 0006).
 
 A subclass sets `read_corpus`, `indexes`, `fts_schema_version` and `import_error`, and adds its queries.
 """
@@ -11,15 +12,10 @@ NATURE_HELP = ("Nature DILA : DC, QPC, AN… (CONSTIT) ; ARRET, AVIS, ORDONNANCE
                " degré CE, CAA, TA, TC (JADE).")
 
 
-class DecisionStore:
-    """Read-only decisions corpus: `<fonds>.sqlite` and, for search, `<fonds>-fts.sqlite`."""
+class BaseStore:
+    """Read-only corpus of a fonds with its own schema: `<fonds>.sqlite` and, for search, `<fonds>-fts.sqlite`."""
 
-    kind = "decisions"
-    titled = False  # True: web pages head a decision with its DILA title rather than its number
-    number_hint = ""  # example numbers, shown in the web forms
-    nature_label = "Nature"  # label of the `nature` filter in the web forms (JADE: degree)
-    case_label = "pourvoi"  # what `case_numbers` are, in the web pages
-
+    kind = None
     read_corpus = None  # function(conn) -> CorpusInfo, raising `import_error`
     indexes = ()
     fts_schema_version = None
@@ -74,6 +70,16 @@ class DecisionStore:
 
     def __exit__(self, *exc):
         self.close()
+
+
+class DecisionStore(BaseStore):
+    """Read-only decisions corpus (CONSTIT, CASS, JADE)."""
+
+    kind = "decisions"
+    titled = False  # True: web pages head a decision with its DILA title rather than its number
+    number_hint = ""  # example numbers, shown in the web forms
+    nature_label = "Nature"  # label of the `nature` filter in the web forms (JADE: degree)
+    case_label = "pourvoi"  # what `case_numbers` are, in the web pages
 
 
 def page(limit, offset):

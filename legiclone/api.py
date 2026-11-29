@@ -18,7 +18,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from legiclone.mcp import create_mcp, mcp_routes
 from legiclone.models import (
-    Article, ArticleHit, ArticleVersion, Decision, DecisionHit, Document, Link, Section, Text, TextHit, TocEntry,
+    Article, ArticleHit, ArticleVersion, Decision, DecisionHit, Document, Journal, Link, PublishedArticle,
+    PublishedArticleHit, PublishedSection, PublishedText, PublishedTextHit, PublishedTocEntry, Section, Text, TextHit,
+    TocEntry,
 )
 from legiclone.store.decisions import NATURE_HELP
 from legiclone.store.legi import MAX_LIMIT, SearchUnavailable
@@ -151,7 +153,7 @@ def create_app(library, host="127.0.0.1"):
         return {"data": [_corpus(s) for s in library.stores()]}
 
     @app.get("/api/{fonds}/documents/{document_id}", response_model=Envelope[Document],
-             summary="Résumé commun d'un document par identifiant DILA (LEGIARTI…, LEGITEXT…, CONSTEXT…, JURITEXT…)")
+             summary="Résumé commun d'un document par identifiant DILA (LEGIARTI…, LEGITEXT…, JORFTEXT…, CONSTEXT…, JURITEXT…)")
     def get_document(fonds: str, document_id: str):
         store = library.get(fonds)
         if store is None:
@@ -163,6 +165,8 @@ def create_app(library, host="127.0.0.1"):
 
     if legi := library.get("legi"):
         app.include_router(legi_router(legi), prefix="/api/legi")
+    if jorf := library.get("jorf"):
+        app.include_router(jorf_router(jorf), prefix="/api/jorf")
     for store in library.stores():
         if store.kind == "decisions":
             app.include_router(decisions_router(store), prefix=f"/api/{store.corpus.key}")
@@ -318,5 +322,97 @@ def decisions_router(store):
     def search(q: Annotated[str, Query(min_length=1, description='Mots ou "expressions", tous requis.')],
                nature: Nature = None, limit: Limit = 20, offset: Offset = 0):
         return envelope([asdict(h) for h in store.search(q, nature, limit, offset)])
+
+    return r
+
+
+def jorf_router(store):
+    """Routes of the JORF fonds (published texts), to mount under `/api/jorf`.
+
+    A published text has a publication date, neither state nor validity dates (ADR 0009). The state of its
+    consolidated version is read in LEGI when loaded (`legi`, with `legi_corpus_date`).
+    """
+    r = APIRouter()
+    Limit = Annotated[int, Query(ge=1, le=MAX_LIMIT)]
+    Offset = Annotated[int, Query(ge=0)]
+    Q = Annotated[str, Query(min_length=1, description='Mots ou "expressions", tous requis.')]
+    Nature = Annotated[str | None, Query(description="Nature DILA du texte : LOI, DECRET, ARRETE, AVIS…")]
+    PubDate = Annotated[str | None, Query(alias="date", description="Date de publication `AAAA-MM-JJ`.",
+                                          pattern=r"^\d{4}-\d{2}-\d{2}$")]
+
+    def envelope(data):
+        return _envelope(store, data)
+
+    def found(obj, what):
+        if obj is None:
+            raise HTTPException(404, f"{what} introuvable.")
+        return envelope(asdict(obj))
+
+    @r.get("/corpus", response_model=Envelope[Corpus], summary="Corpus JORF chargé")
+    def get_corpus():
+        return envelope(_corpus(store))
+
+    # Texts
+
+    @r.get("/texts", response_model=Envelope[list[PublishedTextHit]],
+           summary="Textes par NOR, numéro, nature ou date de publication, les plus récents d'abord")
+    def find_texts(nor: str | None = None, num: str | None = None, nature: Nature = None, date: PubDate = None,
+                   limit: Limit = 20, offset: Offset = 0):
+        return envelope([asdict(h) for h in store.find_texts(nor, num, nature, date, limit, offset)])
+
+    @r.get("/texts/{text_id}", response_model=Envelope[PublishedText],
+           summary="Texte publié au JO par identifiant (JORFTEXT…), avec sa version consolidée LEGI")
+    def get_text(text_id: str):
+        return found(store.text(text_id), "Texte")
+
+    @r.get("/texts/{text_id}/toc", response_model=Envelope[list[PublishedTocEntry]],
+           summary="Sommaire d'un texte, un niveau à la fois")
+    def get_toc(text_id: str, parent: Annotated[str | None, Query(
+            description="Section JORFSCTA… (défaut : premier niveau).")] = None):
+        return envelope([asdict(e) for e in store.toc(text_id, parent)])
+
+    @r.get("/texts/{text_id}/articles", response_model=Envelope[list[PublishedArticle]],
+           summary="Articles d'un texte (ou d'une de ses sections), dans l'ordre de lecture")
+    def get_text_articles(text_id: str, section: str | None = None, limit: Limit = MAX_LIMIT, offset: Offset = 0):
+        return envelope([asdict(a) for a in store.text_articles(text_id, section, limit, offset)])
+
+    @r.get("/articles/{article_id}", response_model=Envelope[PublishedArticle],
+           summary="Article par identifiant (JORFARTI…)")
+    def get_article(article_id: str):
+        return found(store.article(article_id), "Article")
+
+    @r.get("/sections/{section_id}", response_model=Envelope[PublishedSection],
+           summary="Section (JORFSCTA…) avec ses sections parentes")
+    def get_section(section_id: str):
+        return found(store.section(section_id), "Section")
+
+    @r.get("/links/{text_id}", response_model=Envelope[list[Link]],
+           summary="Liens déclarés par un texte (cite, modifie, abroge, codifié par…)")
+    def get_links(text_id: str):
+        return envelope([asdict(l) for l in store.links(text_id)])
+
+    # Journal officiel
+
+    @r.get("/journals", response_model=Envelope[list[Journal]],
+           summary="Numéros du Journal officiel, les plus récents d'abord (sans sommaire)")
+    def get_journals(date: PubDate = None, limit: Limit = 20, offset: Offset = 0):
+        return envelope([asdict(j) for j in store.journals(date, limit, offset)])
+
+    @r.get("/journals/{journal_id}", response_model=Envelope[Journal],
+           summary="Numéro du Journal officiel (JORFCONT…) avec son sommaire")
+    def get_journal(journal_id: str):
+        return found(store.journal(journal_id), "Journal officiel")
+
+    # Full-text search
+
+    @r.get("/search/texts", response_model=Envelope[list[PublishedTextHit]],
+           summary="Recherche plein texte dans les titres et notices des textes")
+    def search_texts(q: Q, nature: Nature = None, limit: Limit = 20, offset: Offset = 0):
+        return envelope([asdict(h) for h in store.search_texts(q, nature, limit, offset)])
+
+    @r.get("/search/articles", response_model=Envelope[list[PublishedArticleHit]],
+           summary="Recherche plein texte dans les articles")
+    def search_articles(q: Q, cid: str | None = None, nature: Nature = None, limit: Limit = 20, offset: Offset = 0):
+        return envelope([asdict(h) for h in store.search_articles(q, cid, nature, limit, offset)])
 
     return r

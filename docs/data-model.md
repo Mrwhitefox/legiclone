@@ -1,6 +1,6 @@
 # Modèle de données
 
-Une section par fonds (ADR 0005) : [LEGI](#legi--legisqlite) (§1 à 6), [CONSTIT](#constit--constitsqlite).
+Une section par fonds (ADR 0005) : [LEGI](#legi--legisqlite) (§1 à 6), [CONSTIT](#constit--constitsqlite), [CASS](#cass--casssqlite), [JADE](#jade--jadesqlite), [JORF](#jorf--jorfsqlite).
 
 # LEGI — `legi.sqlite`
 
@@ -636,3 +636,205 @@ dans la même transaction. `publie` se lit sur le chemin du fichier dans l'archi
   et la juridiction normalisée servent de filtres.
 - **`ANA`** contient des marqueurs de classement (`z39-02-005z`) : laissés tels quels à l'import.
 - **Citations** (`LIEN` de type `CITATION`) : texte libre sans identifiant, donc **aucun lien résolu vers LEGI**.
+
+# JORF — `jorf.sqlite`
+
+> **Source** : DILA, fonds JORF (textes publiés au Journal officiel, open data Légifrance), importé par
+> `legiclone.importers.jorf` (ADR 0005, 0009). Structure relevée sur les fixtures (`tests/fixtures/README.md`) :
+> 15 textes et 2 JO de l'archive globale du 2026-11-08, et le delta du 2026-11-29.
+> **Volumétrie** (archive globale du 2026-11-08) : 7,2 M de fichiers XML : 1,28 M textes, 2,87 M articles, 197 k sections,
+> 32 k JO ; 179 natures (`ARRETE` 57 %).
+
+Le JORF publie des **textes tels que parus**, sans consolidation : **ni état ni dates de vigueur** (ADR 0009).
+La date de référence est la date de publication au JO. L'état en vigueur se lit dans LEGI, par la correspondance `versions_legi`.
+
+## O1. Archives et XML
+
+- **Arborescence à plat**, contrairement à LEGI : `jorf/global/article/JORF/ARTI/…/JORFARTI….xml`,
+  `section_ta/JORF/SCTA/…`, `texte/struct/JORF/TEXT/…`, `texte/version/JORF/TEXT/…`, `conteneur/JORF/CONT/…`.
+  Le texte parent ne se lit pas dans le chemin mais dans `CONTEXTE/TEXTE/@cid`. Dans un delta, chemins préfixés
+  par un dossier daté (`20261129-002258/jorf/global/…`).
+- Un fichier du delta **remplace en entier** l'objet de même identifiant.
+- Dossier `eli/<nature>/<date>/<NOR>/jo/…/versions.xml` (1,5 M fichiers, certains vides) : correspondance ELI → identifiant,
+  redondante avec `ID_ELI`. **Ignoré** à l'import.
+- **Suppressions** : aucune dans les 40 deltas observés. Hypothèse, par analogie avec LEGI et CONSTIT :
+  `liste_suppression_jorf.dat` (un chemin par ligne, identifiant en fin de chemin), testée sur un delta fabriqué.
+- Racines :
+
+```
+ARTICLE        META/META_COMMUN (ID, NATURE…), META/META_SPEC/META_ARTICLE (NUM, TYPE, DATE_DEBUT/FIN = 2999), ID_ELI
+               CONTEXTE/TEXTE (@cid, TITRE_TXT en double : JORF puis LEGI, TM sur un niveau)
+               VERSIONS/VERSION/LIEN_ART   (version JORF etat="" + souvent version LEGIARTI avec etat LEGI)
+               BLOC_TEXTUEL/CONTENU (HTML), LIENS (toujours vide)
+SECTION_TA     ID (directement sous la racine), TITRE_TA, COMMENTAIRE, CONTEXTE/TEXTE/@cid,
+               STRUCTURE_TA/LIEN_ART, LIEN_SECTION_TA
+TEXTELR        META/META_SPEC/META_TEXTE_CHRONICLE (NOR, NUM, NUM_PARUTION, NUM_SEQUENCE, DATE_PUBLI, DATE_TEXTE, ORIGINE_PUBLI)
+               VERSIONS/VERSION/LIEN_TXT, STRUCT (à plat : LIEN_ART ordonnés, LIEN_SECTION_TA@niv)
+TEXTE_VERSION  META_TEXTE_VERSION (TITRE, TITREFULL, AUTORITE, MINISTERE, MCS_TXT, ID_ELI, DATE_DEBUT/FIN vides)
+               NOTICE, VISAS, SIGNATAIRES, TP, ABRO, RECT, SM (HTML), LIENS/LIEN
+JO             META/META_SPEC/META_CONTENEUR (TITRE, NUM, DATE_PUBLI), ID_ELI
+               STRUCTURE_TXT/TM[@niv 1..4] imbriqués (TITRE_TM), feuilles LIEN_TXT (@idtxt, @titretxt)
+```
+
+## O2. Identifiants
+
+| Préfixe | Objet | Remarque |
+|---|---|---|
+| `JORFTEXT…` | texte publié | `CID` = `ID` : une seule version par texte |
+| `JORFARTI…` | article | rattaché au texte par `CONTEXTE/TEXTE/@cid` |
+| `JORFSCTA…` | section | idem |
+| `JORFCONT…` | numéro du Journal officiel (racine `JO`) | sommaire des textes publiés ce jour-là |
+| `LEGITEXT…`, `LEGIARTI…` | version consolidée dans LEGI | cible de `VERSIONS` (table `versions_legi`) |
+
+`NOR` absent pour 241 k textes, `NUM` pour 1,1 M textes et 1,4 M articles : l'identifiant DILA est la seule clé fiable.
+`ID_ELI` est partiel (absent de nombreux objets).
+
+## O3. Schéma proposé
+
+Schéma propre à LegiClone. Chaînes vides → `NULL` ; `2999-01-01` → `NULL` ; HTML stocké brut, nettoyé à la lecture
+(`legiclone.text`). Chaque table d'objets porte `_archive TEXT NOT NULL` (archive d'où vient la version actuelle) et
+`_mtime INTEGER NOT NULL` (mtime du fichier XML), omis ci-dessous.
+
+```sql
+CREATE TABLE textes (                   -- TEXTELR + TEXTE_VERSION fusionnés (une seule version par texte)
+    id            TEXT PRIMARY KEY,     -- JORFTEXT…
+    nature        TEXT,                 -- ARRETE, DECRET, LOI, AVIS…
+    num           TEXT,
+    nor           TEXT,
+    titre         TEXT,                 -- TITRE
+    titre_full    TEXT,                 -- TITREFULL
+    date_texte    TEXT,                 -- DATE_TEXTE (signature), NULL si 2999-01-01
+    date_publi    TEXT,                 -- DATE_PUBLI : date de référence (ADR 0009), NULL si 2999-01-01
+    num_parution  TEXT,
+    num_sequence  TEXT,
+    origine_publi TEXT,
+    autorite      TEXT,
+    ministere     TEXT,
+    id_eli        TEXT,
+    mcs_txt       TEXT,
+    notice        TEXT,                 -- HTML
+    visas         TEXT,                 -- HTML
+    signataires   TEXT,                 -- HTML
+    tp            TEXT,                 -- HTML
+    abro          TEXT,                 -- HTML
+    rect          TEXT,                 -- HTML
+    sm            TEXT                  -- HTML
+);
+CREATE TABLE articles (
+    id       TEXT PRIMARY KEY,          -- JORFARTI…
+    cid      TEXT NOT NULL,             -- CONTEXTE/TEXTE/@cid
+    num      TEXT,                      -- souvent NULL
+    type     TEXT,                      -- AUTONOME | ENTIEREMENT_MODIF
+    id_eli   TEXT,
+    contenu  TEXT                       -- BLOC_TEXTUEL/CONTENU, HTML
+);
+CREATE TABLE sections (
+    id          TEXT PRIMARY KEY,       -- JORFSCTA…
+    cid         TEXT NOT NULL,
+    titre       TEXT,                   -- TITRE_TA
+    commentaire TEXT
+);
+CREATE TABLE sommaires (                -- arbre d'un texte, sans dates
+    cid      TEXT NOT NULL,
+    parent   TEXT,                      -- JORFSCTA parent, NULL = racine du texte
+    element  TEXT NOT NULL,             -- JORFSCTA ou JORFARTI
+    position INTEGER NOT NULL,          -- ordre parmi les enfants, à partir de 0
+    niveau   INTEGER,                   -- @niv des LIEN_SECTION_TA
+    num      TEXT,                      -- libellé court (@num)
+    _source  TEXT NOT NULL              -- struct/<JORFTEXT> ou section_ta/<JORFSCTA> : lignes remplacées avec leur fichier
+);
+CREATE TABLE conteneurs (
+    id         TEXT PRIMARY KEY,        -- JORFCONT…
+    titre      TEXT,
+    num        TEXT,
+    date_publi TEXT,                    -- NULL si 2999-01-01 (conteneur « JOCE »)
+    id_eli     TEXT
+);
+CREATE TABLE conteneurs_sommaires (     -- sommaire d'un JO : rubriques TM et textes LIEN_TXT
+    conteneur       TEXT NOT NULL,
+    position        INTEGER NOT NULL,   -- ordre de lecture dans le fichier
+    parent_position INTEGER,            -- position de la rubrique parente, NULL au premier niveau
+    niveau          INTEGER,            -- @niv de la rubrique
+    titre           TEXT,               -- TITRE_TM (rubrique) ou @titretxt (texte)
+    texte_id        TEXT                -- @idtxt pour un texte, NULL pour une rubrique
+);
+CREATE TABLE versions_legi (            -- correspondance JORF → LEGI (VERSIONS/VERSION/LIEN_*)
+    jorf_id TEXT NOT NULL,              -- JORFTEXT ou JORFARTI
+    legi_id TEXT NOT NULL,              -- LEGITEXT ou LEGIARTI
+    etat    TEXT,                       -- instantané à l'export JORF : jamais présenté comme l'état actuel
+    debut   TEXT,
+    fin     TEXT,
+    num     TEXT
+);
+CREATE TABLE liens (                    -- LIENS/LIEN des TEXTE_VERSION, tels quels (sans inversion à la legi.py)
+    src_id       TEXT NOT NULL,         -- JORFTEXT du fichier
+    typelien     TEXT,                  -- 52 valeurs (CITATION, MODIFIE, CODIFICATION…)
+    sens         TEXT,                  -- source | cible
+    dst_cid      TEXT,                  -- @cidtexte
+    dst_id       TEXT,                  -- @id : JORF, LEGI, KALI, CNIL…
+    dst_nor      TEXT,
+    dst_num      TEXT,                  -- @num (article)
+    dst_numtexte TEXT,
+    dst_date     TEXT,                  -- @datesignatexte, NULL si 2999-01-01
+    dst_nature   TEXT,
+    dst_titre    TEXT                   -- texte de l'élément
+);
+CREATE TABLE archives (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- meta : fonds = JORF, last_update = AAAAMMJJ-HHMMSS de la dernière archive appliquée, schema_version = 1
+```
+
+**Index** (ADR 0006, `JORF_INDEXES` de `legiclone.importers.jorf`) :
+`lc_articles_cid (cid)`, `lc_sections_cid (cid)`, `lc_sommaires_root (cid, position) WHERE parent IS NULL`,
+`lc_sommaires_parent (parent, position)`, `lc_sommaires_source (_source)`, `lc_textes_nor (nor)`, `lc_textes_nature_num (nature, num)`,
+`lc_textes_date (date_publi)`, `lc_conteneurs_date (date_publi)`, `lc_conteneurs_sommaires (conteneur, position)`,
+`lc_conteneurs_texte (texte_id)`, `lc_versions_jorf (jorf_id)`, `lc_versions_legi (legi_id)`, `lc_liens_src (src_id)`.
+Les quatre index des clés de lignes dépendantes (`lc_sommaires_source`, `lc_conteneurs_sommaires`, `lc_versions_jorf`, `lc_liens_src`)
+sont créés **avec le schéma** : chaque fichier de l'archive globale supprime ses lignes dépendantes, et sans index chaque suppression
+parcourrait toute la table. Les autres sont créés après l'import, suivis d'`ANALYZE`.
+
+**Plein texte** : `jorf-fts.sqlite`, reconstruit en entier à chaque import puis basculé par `rename` (ADR 0006) :
+
+```sql
+CREATE VIRTUAL TABLE articles_fts USING fts5(
+    num, texte,                         -- texte = contenu nettoyé du HTML
+    id UNINDEXED, cid UNINDEXED, nature UNINDEXED, date_publi UNINDEXED,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE VIRTUAL TABLE textes_fts USING fts5(
+    titre, texte,                       -- titre_full ; texte = notice nettoyée (seul contenu des 304 k textes sans article)
+    id UNINDEXED, nature UNINDEXED, nor UNINDEXED, date_publi UNINDEXED,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- last_update, fts_schema_version
+```
+
+**Correspondance avec le modèle commun** (`legiclone.models.Document`) : `fonds = "JORF"`, `id`, `kind = "texte"` ou `"article"`,
+`title`, `nature`, `date = date_publi`, `corpus_date` tiré de `meta.last_update`. La spécialisation « texte publié » (ADR 0009)
+ajoute date de signature, JO, NOR, numéro, ELI, sommaire, articles, liens et versions LEGI. Ni état ni dates de vigueur.
+
+## O4. Import
+
+1. L'archive globale la plus récente (`*jorf_global_AAAAMMJJ-HHMMSS.tar.gz`) **recrée la base** si elle est plus récente que
+   `meta.last_update` (ou si la base n'existe pas).
+2. Les deltas `JORF_AAAAMMJJ-HHMMSS.tar.gz` plus récents sont appliqués **dans l'ordre des dates**, chacun dans une transaction.
+   Un fichier remplace son objet (`INSERT OR REPLACE`) **et ses lignes dépendantes**, supprimées d'abord :
+   `sommaires` par `_source`, `liens` par `src_id`, `versions_legi` par `jorf_id`, `conteneurs_sommaires` par `conteneur`.
+   `TEXTELR` et `TEXTE_VERSION` d'un même texte alimentent la même ligne de `textes` : chacun ne met à jour que ses colonnes.
+3. Suppressions (hypothèse `liste_suppression_jorf.dat`) : l'objet et ses lignes dépendantes.
+4. Idempotence par la table `archives` ; `meta.last_update` prend la date de la dernière archive.
+5. Index `lc_*` restants et `ANALYZE`, puis reconstruction de `jorf-fts.sqlite` si sa date de corpus diffère de la base.
+
+## O5. Pièges
+
+- **Pas d'état ni de vigueur** (ADR 0009) : `ETAT` vide, `DATE_DEBUT`/`DATE_FIN` à `2999-01-01` ou vides. Ne pas les importer.
+- **Sentinelles** : `DATE_TEXTE` = `2999-01-01` pour 196 k textes, `DATE_PUBLI` pour 685 textes et 3 JO, dont le conteneur
+  « JOCE » (`JORFCONT000000001679`, sans numéro ni ELI). Stockées `NULL`, jamais affichées.
+- **`TITRE_TXT` en double** dans `CONTEXTE/TEXTE` (JORF puis LEGI) : le titre vient de `TEXTE_VERSION`, pas du contexte.
+- **`STRUCT` à plat** : un article placé dans une section n'apparaît que dans `STRUCTURE_TA` de cette section.
+  La fixture n'a que des sections `niv="1"` ; par prudence, l'import ne garde à la racine que les sections du niveau le plus haut de `STRUCT`.
+- **`etat` de `versions_legi`** : instantané à la date de l'export JORF. L'état affiché vient de `legi.sqlite` quand il est présent.
+- **HTML** : `br, p, div, table/tr/td/th, sup, font` ; entités cp1252 (`&#156;`, à corriger par `fix_cp1252`), `&lt;br` échappé (rare),
+  balises parasites `annotationia_…` (quelques fichiers) : le nettoyage doit les ignorer sans perdre leur texte.
+- **Volumes** : jusqu'à 6 491 articles par texte ; 304 k textes sans article (seuls titre et notice) ; un JO peut lister plus de 100 textes.
+- **Liens vers d'autres fonds** (LEGI, KALI, CNIL) : affichés avec leur titre ; lien interne seulement si la cible est dans un fonds présent.
