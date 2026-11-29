@@ -175,35 +175,67 @@ class Section:
 
 
 @dataclass(frozen=True)
-class Decision:
-    """A court decision (CONSTIT; later CASS, JADE): no state, no validity, a decision date (ADR 0005).
+class RelatedDecision:
+    """A decision linked to another one by its procedural history (DILA `SUITE_PROCEDURALE`).
 
-    Empty DILA fields are `None`. Texts are plain text (`legiclone.text`).
+    `direction` is "source" when the requested decision points to the other one (usually the decision appealed),
+    "cible" when another decision of the fonds points to it. `in_fonds` tells whether the other decision is
+    in the same fonds (a court of appeal decision is not).
     """
 
-    id: str  # CONSTEXT…
-    court: str | None  # "Conseil constitutionnel"
-    nature: str  # DC, QPC, AN…
+    direction: str
+    id: str  # JURITEXT…
+    date: str | None
+    title: str | None
+    in_fonds: bool
+
+
+@dataclass(frozen=True)
+class Decision:
+    """A court decision (CONSTIT, CASS; later JADE): no state, no validity, a decision date (ADR 0005).
+
+    Empty DILA fields are `None` (or `""`, `()` for texts and lists). Texts are plain text (`legiclone.text`).
+    The fields after `text` exist only in some fonds and keep their default elsewhere.
+    """
+
+    id: str  # CONSTEXT…, JURITEXT…
+    court: str | None  # "Conseil constitutionnel", "Cour de cassation", "Tribunal des conflits"
+    nature: str | None  # DC, QPC, AN… (CONSTIT); ARRET, AVIS, ORDONNANCE… (CASS)
     nature_label: str | None  # DILA "nature qualifiée"
-    number: str  # as published, not unique: "61-1", "2022-5813 AN /", "93-1205 et autres"
+    number: str | None  # as published, not unique: "61-1", "2022-5813 AN /", "93-1205 et autres"; CASS: register number
     date: str  # decision date
     title: str | None
-    solution: str | None  # "Conformité", "Non conformité partielle"…
+    solution: str | None  # "Conformité", "Cassation", "Rejet"… free text
     ecli: str | None
-    nor: str | None
-    journal_ref: str | None  # publication in the Journal officiel, free text
-    court_url: str | None  # page on the court's website (reference only, never fetched)
-    law_number: str | None  # law reviewed, e.g. "2023-270"
-    law_date: str | None
     text: str
-    referrals: str  # plain text of the referral (saisine), "" if none
+    # CONSTIT
+    nor: str | None = None
+    journal_ref: str | None = None  # publication in the Journal officiel, free text
+    court_url: str | None = None  # page on the court's website (reference only, never fetched)
+    law_number: str | None = None  # law reviewed, e.g. "2023-270"
+    law_date: str | None = None
+    referrals: str = ""  # plain text of the referral (saisine), "" if none
+    # CASS
+    formation: str | None = None  # CHAMBRE_CIVILE_1, ASSEMBLEE_PLENIERE…
+    case_numbers: tuple[str, ...] = ()  # pourvois, without dot: "07-21881"
+    summary: str = ""  # headnotes (titrage and abstract), in order
+    bulletin: str | None = None  # publication in the Bulletin, free text
+    appealed_court: str | None = None  # decision appealed, free text
+    appealed_date: str | None = None
+    president: str | None = None
+    advocate_general: str | None = None
+    lawyers: str | None = None
+    rapporteur: str | None = None
+    cited_case_law: str = ""  # "Précédents jurisprudentiels", plain text
+    cited_texts: tuple[str, ...] = ()  # texts applied, free text (never resolved to LEGI)
+    related: tuple[RelatedDecision, ...] = ()
 
 
 @dataclass(frozen=True)
 class DecisionHit:
     id: str
-    nature: str
-    number: str
+    nature: str | None
+    number: str | None  # CASS: pourvois, comma-separated
     date: str
     title: str | None
     solution: str | None

@@ -4,70 +4,27 @@ Decisions have a decision date, neither state nor validity dates. HTML becomes p
 """
 
 import re
-import sqlite3
 
 from legiclone.importers.constit import (
     CONSTIT_INDEXES, FTS_SCHEMA_VERSION, ConstitImportError, read_corpus,
 )
 from legiclone.models import Decision, DecisionHit, Document
-from legiclone.store.legi import MAX_LIMIT, SearchUnavailable, fts_query
+from legiclone.store.decisions import DecisionStore, page
+from legiclone.store.legi import SearchUnavailable, fts_query
 from legiclone.text import html_to_text
 
 _HIT_COLS = "id, nature, numero, date_dec, titre, solution"
 _NATURE_RE = re.compile(r"^(.*\S)\s+([A-Za-z][A-Za-z0-9]*)$")
 
 
-class ConstitStore:
+class ConstitStore(DecisionStore):
     """Read-only CONSTIT corpus: `constit.sqlite` and, for search, `constit-fts.sqlite`."""
 
-    kind = "decisions"
-
-    def __init__(self, db_path, fts_path=None):
-        self._db = _connect_ro(db_path)
-        try:
-            self.corpus = read_corpus(self._db)
-            indexes = {r[0] for r in self._db.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
-            if missing := sorted(set(CONSTIT_INDEXES) - indexes):
-                raise ConstitImportError(f"Index LegiClone manquants ({', '.join(missing)}) : relancer l'import.")
-        except BaseException:
-            self._db.close()
-            raise
-        self._fts = None
-        self._fts_error = "Index plein texte absent."
-        if fts_path is not None:
-            try:
-                fts = _connect_ro(fts_path)
-                meta = dict(fts.execute("SELECT key, value FROM meta"))
-            except sqlite3.Error as e:
-                self._fts_error = f"Index plein texte illisible : {e}"
-            else:
-                if meta.get("fts_schema_version") != str(FTS_SCHEMA_VERSION):
-                    self._fts_error = "Index plein texte d'une version inattendue : relancer l'import."
-                elif meta.get("last_update") != self.corpus.last_update:
-                    self._fts_error = (
-                        f"Index plein texte construit sur le corpus {meta.get('last_update')}, "
-                        f"base au {self.corpus.last_update} : relancer l'import."
-                    )
-                else:
-                    self._fts, self._fts_error = fts, None
-                if self._fts is None:
-                    fts.close()
-
-    @property
-    def search_available(self):
-        """True if the full-text index is present and matches the corpus."""
-        return self._fts is not None
-
-    def close(self):
-        self._db.close()
-        if self._fts is not None:
-            self._fts.close()
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        self.close()
+    read_corpus = staticmethod(read_corpus)
+    indexes = CONSTIT_INDEXES
+    fts_schema_version = FTS_SCHEMA_VERSION
+    import_error = ConstitImportError
+    number_hint = "2010-1 QPC, 71-44 DC…"
 
     # Common model (ADR 0005)
 
@@ -91,8 +48,13 @@ class ConstitStore:
         ).fetchone()
         if row is None:
             return None
-        *fields, contenu, saisines = row
-        return Decision(*fields, html_to_text(contenu), html_to_text(saisines))
+        (id_, court, nature, nature_label, number, date, title, solution, ecli, nor, journal_ref, court_url,
+         law_number, law_date, contenu, saisines) = row
+        return Decision(
+            id_, court, nature, nature_label, number, date, title, solution, ecli, html_to_text(contenu),
+            nor=nor, journal_ref=journal_ref, court_url=court_url, law_number=law_number, law_date=law_date,
+            referrals=html_to_text(saisines),
+        )
 
     def decisions_by_number(self, number, nature=None):
         """Decisions numbered `number` ("2010-1", "2010-1 QPC", "93-1205"), most recent first.
@@ -132,7 +94,7 @@ class ConstitStore:
         nature_sql, args = ("", []) if nature is None else (" WHERE nature = ?", [nature])
         rows = self._db.execute(
             f"SELECT {_HIT_COLS} FROM decisions{nature_sql} ORDER BY date_dec DESC LIMIT ? OFFSET ?",
-            [*args, *_page(limit, offset)],
+            [*args, *page(limit, offset)],
         )
         return [DecisionHit(*r, "") for r in rows]
 
@@ -155,13 +117,4 @@ class ConstitStore:
             args.append(nature)
         sql += " ORDER BY rank LIMIT ? OFFSET ?"
         return [DecisionHit(id_, nat, num, date, title or None, sol, excerpt)
-                for id_, nat, num, date, title, sol, excerpt in self._fts.execute(sql, [*args, *_page(limit, offset)])]
-
-
-def _page(limit, offset):
-    return max(1, min(int(limit), MAX_LIMIT)), max(0, int(offset))
-
-
-def _connect_ro(path):
-    # check_same_thread=False: read-only connections, shared by the threads of a web server.
-    return sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
+                for id_, nat, num, date, title, sol, excerpt in self._fts.execute(sql, [*args, *page(limit, offset)])]

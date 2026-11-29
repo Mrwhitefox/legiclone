@@ -4,7 +4,7 @@
 {% block main %}
 <h1>Décisions ({{ corpus.fonds }})</h1>
 <form class="search" action="{{ base }}/decisions" method="get">
-  <p><label>Numéro <input type="search" name="numero" value="{{ number or '' }}" placeholder="2010-1 QPC, 71-44 DC…"></label>
+  <p><label>Numéro <input type="search" name="numero" value="{{ number or '' }}" placeholder="{{ number_hint }}"></label>
   <label>Nature <select name="nature"><option value="">toutes</option>
     {% for n, count in natures %}<option value="{{ n }}"{% if n == nature %} selected{% endif %}>{{ n }} ({{ count }})</option>{% endfor %}
   </select></label>

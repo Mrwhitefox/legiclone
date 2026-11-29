@@ -24,6 +24,10 @@ def main(argv=None):
     constit.add_argument("--db", default=f"{data}/constit.sqlite")
     constit.add_argument("--tarballs", default=f"{data}/tarballs")
     constit.add_argument("--fts", default=f"{data}/constit-fts.sqlite")
+    cass = imp_sub.add_parser("cass", help="importer le fonds CASS depuis un répertoire d'archives, sans vérification")
+    cass.add_argument("--db", default=f"{data}/cass.sqlite")
+    cass.add_argument("--tarballs", default=f"{data}/tarballs")
+    cass.add_argument("--fts", default=f"{data}/cass-fts.sqlite")
     bundle = imp_sub.add_parser("bundle", help="vérifier un bundle signé puis l'importer (côté airgappé)")
     bundle.add_argument("bundle", help="répertoire du bundle (legiclone-bundle-AAAAMMJJ)")
     signers = os.environ.get("LEGICLONE_ALLOWED_SIGNERS")
@@ -57,6 +61,8 @@ def main(argv=None):
         return _import_bundle(args)
     if args.source == "constit":
         return _import_constit(args)
+    if args.source == "cass":
+        return _import_cass(args)
 
     start = time.monotonic()
     try:
@@ -83,6 +89,20 @@ def _import_constit(args):
     return 0
 
 
+def _import_cass(args):
+    from legiclone.importers.cass import CassImportError, import_cass
+
+    start = time.monotonic()
+    try:
+        corpus = import_cass(args.db, args.tarballs, args.fts)
+    except CassImportError as e:
+        print(f"Échec de l'import : {e}", file=sys.stderr)
+        return 1
+    print(f"Import CASS terminé : corpus du {corpus.corpus_date} ({corpus.last_update}), "
+          f"{time.monotonic() - start:.0f} s.")
+    return 0
+
+
 def _fonds_list(value):
     from legiclone.bundle import ALL_FONDS
 
@@ -94,10 +114,11 @@ def _fonds_list(value):
 
 def _sync(args):
     from legiclone.bundle import ALL_FONDS, IMPORT_ERRORS, BundleError, build_bundle
+    from legiclone.importers.cass import download_cass
     from legiclone.importers.constit import download_constit
     from legiclone.importers.legi import download_legi
 
-    downloads = {"legi": download_legi, "constit": download_constit}
+    downloads = {"legi": download_legi, "constit": download_constit, "cass": download_cass}
     fonds = args.fonds or ALL_FONDS
     try:
         if not args.no_download:
@@ -134,6 +155,7 @@ def _serve(args):
     import uvicorn
 
     from legiclone.api import create_app
+    from legiclone.importers.cass import CassImportError
     from legiclone.importers.constit import ConstitImportError
     from legiclone.store import Library, NoCorpus
 
@@ -147,7 +169,7 @@ def _serve(args):
     except NoCorpus as e:
         print(f"Aucun corpus à servir : {e}", file=sys.stderr)
         return 1
-    except (LegiImportError, ConstitImportError, sqlite3.Error) as e:
+    except (LegiImportError, ConstitImportError, CassImportError, sqlite3.Error) as e:
         print(f"Corpus inutilisable ({args.data_dir}) : {e}", file=sys.stderr)
         return 1
     for store in library.stores():

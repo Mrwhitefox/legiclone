@@ -1,21 +1,38 @@
 {% extends "base.html" %}
-{% from "_macros.html" import id with context %}
-{% block title %}Décision n° {{ d.number }} {{ d.nature }} du {{ d.date }}{% endblock %}
+{% from "_macros.html" import id, decision_heading with context %}
+{% block title %}{{ decision_heading(d) }}{% endblock %}
 {% block main %}
-<nav class="crumbs"><a href="{{ base }}/decisions">{{ corpus.fonds }}</a> › <a href="{{ base }}/decisions{{ qs(nature=d.nature) }}">{{ d.nature }}</a></nav>
-<h1>Décision n° {{ d.number }} {{ d.nature }} du {{ d.date }}</h1>
-{% if d.title %}<p class="full-title">{{ d.title }}</p>{% endif %}
+<nav class="crumbs"><a href="{{ base }}/decisions">{{ corpus.fonds }}</a>{% if d.nature %} › <a href="{{ base }}/decisions{{ qs(nature=d.nature) }}">{{ d.nature }}</a>{% endif %}</nav>
+<h1>{{ decision_heading(d) }}</h1>
+{% if d.title and not titled %}<p class="full-title">{{ d.title }}</p>{% endif %}
 <dl class="meta">
   <dt>Identifiant</dt><dd>{{ id(d.id) }}</dd>
   <dt>Juridiction</dt><dd>{{ d.court or "—" }}</dd>
+  {% if d.formation %}<dt>Formation</dt><dd>{{ d.formation }}</dd>{% endif %}
   <dt>Date de la décision</dt><dd>{{ d.date }}</dd>
-  <dt>Nature</dt><dd>{{ d.nature }}{% if d.nature_label and d.nature_label != d.nature %} ({{ d.nature_label }}){% endif %}</dd>
+  {% if d.nature %}<dt>Nature</dt><dd>{{ d.nature }}{% if d.nature_label and d.nature_label != d.nature %} ({{ d.nature_label }}){% endif %}</dd>{% endif %}
+  {% if d.case_numbers %}<dt>Pourvoi{% if d.case_numbers|length > 1 %}s{% endif %}</dt><dd>{{ d.case_numbers|join(", ") }}</dd>{% endif %}
+  {% if titled and d.number %}<dt>Numéro</dt><dd>{{ d.number }}</dd>{% endif %}
   {% if d.solution %}<dt>Solution</dt><dd>{{ d.solution }}</dd>{% endif %}
   {% if d.ecli %}<dt>ECLI</dt><dd>{{ id(d.ecli) }}</dd>{% endif %}
   {% if d.nor %}<dt>NOR</dt><dd>{{ id(d.nor) }}</dd>{% endif %}
   {% if d.law_number %}<dt>Loi contrôlée</dt><dd>n° {{ d.law_number }}{% if d.law_date %} du {{ d.law_date }}{% endif %}</dd>{% endif %}
   {% if d.journal_ref %}<dt>Publication</dt><dd>{{ d.journal_ref }}</dd>{% endif %}
+  {% if d.bulletin %}<dt>Bulletin</dt><dd>{{ d.bulletin }}</dd>{% endif %}
+  {% if d.appealed_court or d.appealed_date %}<dt>Décision attaquée</dt><dd>{{ d.appealed_court or "" }}{% if d.appealed_date %}, {{ d.appealed_date }}{% endif %}</dd>{% endif %}
+  {% if d.president %}<dt>Président</dt><dd>{{ d.president }}</dd>{% endif %}
+  {% if d.rapporteur %}<dt>Rapporteur</dt><dd>{{ d.rapporteur }}</dd>{% endif %}
+  {% if d.advocate_general %}<dt>Avocat général</dt><dd>{{ d.advocate_general }}</dd>{% endif %}
+  {% if d.lawyers %}<dt>Avocats</dt><dd>{{ d.lawyers }}</dd>{% endif %}
 </dl>
-<div class="article-text">{{ d.text }}</div>
+{% if d.summary %}<h2>Sommaire</h2><div class="article-text">{{ d.summary }}</div>{% endif %}
+{% if d.text %}{% if d.summary %}<h2>Texte</h2>{% endif %}<div class="article-text">{{ d.text }}</div>{% elif titled %}<p class="warning">Texte non publié par la DILA.</p>{% endif %}
 {% if d.referrals %}<h2>Saisine</h2><div class="article-text">{{ d.referrals }}</div>{% endif %}
+{% if d.cited_texts %}<h2>Textes appliqués</h2><ul>{% for t in d.cited_texts %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
+{% if d.cited_case_law %}<h2>Précédents jurisprudentiels</h2><div class="article-text">{{ d.cited_case_law }}</div>{% endif %}
+{% if d.related %}<h2>Suites procédurales</h2><ul>
+{% for r in d.related %}<li>{% if r.direction == "cible" %}Citée par : {% endif %}
+{% if r.in_fonds %}<a href="{{ base }}/decisions/{{ r.id|path }}">{{ r.title or r.id }}</a>{% else %}{{ r.title or "Décision" }} (hors fonds {{ corpus.fonds }}){% endif %}
+{% if r.date %} — {{ r.date }}{% endif %} {{ id(r.id) }}</li>
+{% endfor %}</ul>{% endif %}
 {% endblock %}

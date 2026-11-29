@@ -51,3 +51,24 @@ def _walk(element, parts):
         parts.append("\n")
     if element.tail:
         parts.append(element.tail)
+
+
+_C1_RE = re.compile("[\u0080-\u009f]")
+
+
+def fix_cp1252(value):
+    """Replace C1 control characters (U+0080–U+009F) by the cp1252 character of the same byte.
+
+    Some DILA files encode cp1252 punctuation as numeric entities (`&#133;` for "…", `&#156;` for "œ"),
+    which XML reads as control characters. Bytes undefined in cp1252 are left as they are. None stays None.
+    """
+    if not value:
+        return value
+    return _C1_RE.sub(_cp1252_char, value)
+
+
+def _cp1252_char(match):
+    try:
+        return bytes([ord(match.group(0))]).decode("cp1252")
+    except UnicodeDecodeError:
+        return match.group(0)

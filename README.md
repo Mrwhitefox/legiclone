@@ -21,8 +21,8 @@ Voir [docs/INSTALL.md](docs/INSTALL.md). En résumé :
 ## API REST
 
 `python -m legiclone serve` (options `--data-dir`, `--db`, `--fts`, `--host`, `--port`) sert l'API (`/api/<fonds>/…`), le serveur MCP (`/mcp`) et le site web (`/`) sur `http://127.0.0.1:8000`.
-Il ouvre chaque fonds dont la base `<fonds>.sqlite` (et l'index `<fonds>-fts.sqlite`) est présente dans le répertoire de données (ADR 0008) ; pour l'instant, seul LEGI est disponible.
-Les pages web d'un fonds sont préfixées de même (`/legi/textes/{cid}`, `/legi/articles/{LEGIARTI…}`, `/constit/decisions/{CONSTEXT…}`, `/constit/decisions?numero=`) ; les anciennes URL sans préfixe redirigent (301).
+Il ouvre chaque fonds dont la base `<fonds>.sqlite` (et l'index `<fonds>-fts.sqlite`) est présente dans le répertoire de données (ADR 0008) .
+Les pages web d'un fonds sont préfixées de même (`/legi/textes/{cid}`, `/legi/articles/{LEGIARTI…}`, `/constit/decisions/{CONSTEXT…}`, `/constit/decisions?numero=`, `/cass/decisions/{JURITEXT…}`, `/cass/decisions?numero=`) ; les anciennes URL sans préfixe redirigent (301).
 Toute réponse d'un fonds est une enveloppe `{"fonds", "source", "corpus_date", "data"}` (ou `"error"` en cas d'erreur), avec la date du corpus **de ce fonds**.
 Hors d'un fonds (`/api/corpus`, route inconnue), chaque fonds chargé est cité avec sa source et sa date (`"data"` ou `"corpora"`).
 Le schéma OpenAPI est servi sur `/api/openapi.json`. Swagger UI et ReDoc sont désactivés, car ils chargent leurs ressources depuis un CDN.
@@ -46,6 +46,11 @@ Le schéma OpenAPI est servi sur `/api/openapi.json`. Swagger UI et ReDoc sont d
 | `GET /api/constit/decisions?numero=&nature=` | décisions portant un numéro (« 2010-1 », « 2010-1 QPC ») ; un numéro n'est pas unique |
 | `GET /api/constit/decisions?nature=&limit=&offset=` | décisions les plus récentes, par nature |
 | `GET /api/constit/search?q=&nature=&limit=&offset=` | recherche plein texte dans les décisions |
+| `GET /api/cass/corpus` | corpus CASS chargé, date, disponibilité de la recherche |
+| `GET /api/cass/decisions/{JURITEXT…}` | décision : juridiction, formation, date, pourvois, solution, ECLI, Bulletin, sommaire, texte, suites procédurales |
+| `GET /api/cass/decisions?numero=&nature=` | décisions par pourvoi (« 07-21.881 » ou « 07-21881 »), ECLI ou numéro de registre ; un pourvoi peut être jugé deux fois |
+| `GET /api/cass/decisions?nature=&limit=&offset=` | décisions les plus récentes, par nature (ARRET, AVIS…) |
+| `GET /api/cass/search?q=&nature=&limit=&offset=` | recherche plein texte (titre, sommaire, texte) |
 
 Une décision n'a ni état ni dates de vigueur : elle porte la date de la décision (ADR 0005).
 

@@ -6,6 +6,7 @@ Layout::
       MANIFEST.json   SHA256SUMS   SHA256SUMS.sig
       legi/      <global archive>  <deltas…>
       constit/   <global archive>  <deltas…>
+      cass/      <global archive>  <deltas…>
 
 One directory per fonds, each with the most recent global archive and the deltas after it.
 The archives are the DILA files, unmodified. `SHA256SUMS` lists every other file of the bundle and is
@@ -27,6 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 from legiclone import __version__
+from legiclone.importers import cass as _cass
 from legiclone.importers import constit as _constit
 from legiclone.importers.legi import LegiImportError, import_legi
 
@@ -68,6 +70,14 @@ FONDS_SPECS = {
         re.compile(r"CONSTIT_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE),
         lambda db, d, fts, quiet: _constit.import_constit(db, d, fts),
         _constit.ConstitImportError,
+    ),
+    # Same archive names as `legiclone.importers.cass.find_archives`.
+    "cass": FondsSpec(
+        "CASS",
+        re.compile(r"(?:.+_)?cass_global_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE),
+        re.compile(r"CASS_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE),
+        lambda db, d, fts, quiet: _cass.import_cass(db, d, fts),
+        _cass.CassImportError,
     ),
 }
 ALL_FONDS = tuple(FONDS_SPECS)

@@ -15,13 +15,19 @@ from legiclone.bundle import (
     select_archives, ssh_keygen, verify_bundle,
 )
 from legiclone.importers.constit import ConstitImportError
+from legiclone.store.cass import CassStore
 from legiclone.store.constit import ConstitStore
 from legiclone.store.legi import LegiStore
 from tests.conftest import (
-    CONSTIT_DELTA_ARCHIVE, CONSTIT_GLOBAL_ARCHIVE, DELTA_ARCHIVE, FIXTURES, GLOBAL_ARCHIVE,
+    CASS_DELTA_ARCHIVE, CASS_GLOBAL_ARCHIVE, CONSTIT_DELTA_ARCHIVE, CONSTIT_GLOBAL_ARCHIVE, DELTA_ARCHIVE, FIXTURES,
+    GLOBAL_ARCHIVE,
 )
 
-ARCHIVES = {"legi": (GLOBAL_ARCHIVE, DELTA_ARCHIVE), "constit": (CONSTIT_GLOBAL_ARCHIVE, CONSTIT_DELTA_ARCHIVE)}
+ARCHIVES = {
+    "legi": (GLOBAL_ARCHIVE, DELTA_ARCHIVE),
+    "constit": (CONSTIT_GLOBAL_ARCHIVE, CONSTIT_DELTA_ARCHIVE),
+    "cass": (CASS_GLOBAL_ARCHIVE, CASS_DELTA_ARCHIVE),
+}
 BUNDLE_FILES = sorted([MANIFEST, *(f"{fonds}/{name}" for fonds, names in ARCHIVES.items() for name in names)])
 
 
@@ -44,7 +50,7 @@ def keys(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def tarballs(tmp_path_factory):
-    """LEGI and CONSTIT archives of the fixtures in one directory, as in `data/tarballs`."""
+    """LEGI, CONSTIT and CASS archives of the fixtures in one directory, as in `data/tarballs`."""
     d = tmp_path_factory.mktemp("all_tarballs")
     for names in ARCHIVES.values():
         for name in names:
@@ -87,7 +93,7 @@ def test_select_requires_global(tmp_path, fonds, delta):
 
 
 def test_bundle_layout(signed_bundle):
-    assert signed_bundle.name == "legiclone-bundle-20261123"  # most recent archive of all fonds
+    assert signed_bundle.name == "legiclone-bundle-20261125"  # most recent archive of all fonds
     files = sorted(p.relative_to(signed_bundle).as_posix() for p in signed_bundle.rglob("*") if p.is_file())
     assert files == sorted([SUMS, SIG, *BUNDLE_FILES])
     manifest = json.loads((signed_bundle / MANIFEST).read_text())
@@ -101,6 +107,10 @@ def test_bundle_layout(signed_bundle):
         "constit": {
             "global": CONSTIT_GLOBAL_ARCHIVE, "deltas": [CONSTIT_DELTA_ARCHIVE],
             "last_update": "20261123-213608", "corpus_date": "2026-11-23",
+        },
+        "cass": {
+            "global": CASS_GLOBAL_ARCHIVE, "deltas": [CASS_DELTA_ARCHIVE],
+            "last_update": "20261125-221117", "corpus_date": "2026-11-25",
         },
     }
     listed = [line.split("  ", 1)[1] for line in (signed_bundle / SUMS).read_text().splitlines()]
@@ -147,6 +157,7 @@ def test_verify_ok(signed_bundle, keys):
     fonds = verify_bundle(signed_bundle, keys[1])["fonds"]
     assert fonds["legi"]["last_update"] == "20261116-104909"
     assert fonds["constit"]["last_update"] == "20261123-213608"
+    assert fonds["cass"]["last_update"] == "20261125-221117"
 
 
 def _tamper_archive(b, keys=None, path=f"legi/{DELTA_ARCHIVE}"):
@@ -183,14 +194,15 @@ def _edit_manifest(b, keys, edit):
     [
         (_tamper_archive, "Empreinte SHA-256 invalide"),
         (lambda b, k: _tamper_archive(b, k, f"constit/{CONSTIT_DELTA_ARCHIVE}"), "Empreinte SHA-256 invalide"),
+        (lambda b, k: _tamper_archive(b, k, f"cass/{CASS_DELTA_ARCHIVE}"), "Empreinte SHA-256 invalide"),
         (lambda b, k: (b / "legi" / "LEGI_20261120-000000.tar.gz").write_bytes(b"x"), "non signés"),
         (lambda b, k: (b / "legi" / "lien").symlink_to(b / MANIFEST), "non signés"),
         (lambda b, k: (b / "legi" / DELTA_ARCHIVE).unlink(), "manquants"),
         (lambda b, k: shutil.rmtree(b / "constit"), "manquants"),
         (lambda b, k: (b / SIG).unlink(), "SHA256SUMS.sig absent"),
         (lambda b, k: (b / SUMS).write_text((b / SUMS).read_text() + f"{'0' * 64}  x\n"), "Signature du bundle invalide"),
-        (lambda b, k: _edit_sums(b, k, lambda s: s + f"{'0' * 64}  ../x\n"), "ligne 6 invalide"),
-        (lambda b, k: _edit_sums(b, k, lambda s: s + f"{'0' * 64}  /etc/passwd\n"), "ligne 6 invalide"),
+        (lambda b, k: _edit_sums(b, k, lambda s: s + f"{'0' * 64}  ../x\n"), f"ligne {len(BUNDLE_FILES) + 1} invalide"),
+        (lambda b, k: _edit_sums(b, k, lambda s: s + f"{'0' * 64}  /etc/passwd\n"), f"ligne {len(BUNDLE_FILES) + 1} invalide"),
         (lambda b, k: _edit_sums(b, k, lambda s: s.replace("  ", " ", 1)), "ligne 1 invalide"),
         (lambda b, k: _edit_manifest(b, k, lambda m: m["fonds"]["legi"].update(deltas=[])),
          "MANIFEST.json ne correspond pas"),
@@ -199,7 +211,7 @@ def _edit_manifest(b, keys, edit):
          "Fonds inconnus dans MANIFEST.json : jorf"),
         (lambda b, k: _edit_manifest(b, k, lambda m: m.update(fonds={})), "aucun fonds"),
     ],
-    ids=["archive-modifiee", "archive-constit-modifiee", "fichier-en-trop", "lien-symbolique", "fichier-manquant",
+    ids=["archive-modifiee", "archive-constit-modifiee", "archive-cass-modifiee", "fichier-en-trop", "lien-symbolique", "fichier-manquant",
          "fonds-manquant", "signature-absente", "sums-modifie", "chemin-parent", "chemin-absolu", "ligne-mal-formee",
          "manifest-incoherent", "manifest-sans-constit", "fonds-inconnu", "manifest-vide"],
 )
@@ -230,13 +242,16 @@ def test_verify_refuses_file_instead_of_directory(tmp_path, keys):
 def test_import_bundle_end_to_end(signed_bundle, keys, tmp_path):
     data = tmp_path / "data"
     manifest, corpora = import_bundle(signed_bundle, keys[1], data, quiet=True)
-    assert list(corpora) == ["legi", "constit"]
+    assert list(corpora) == ["legi", "constit", "cass"]
     for fonds, corpus in corpora.items():
         assert corpus.last_update == manifest["fonds"][fonds]["last_update"]
     assert corpora["constit"].last_update == "20261123-213608"
+    assert corpora["cass"].last_update == "20261125-221117"
     with LegiStore(data / "legi.sqlite", data / "legi-fts.sqlite") as store:
         assert store.search_available
     with ConstitStore(data / "constit.sqlite", data / "constit-fts.sqlite") as store:
+        assert store.search_available
+    with CassStore(data / "cass.sqlite", data / "cass-fts.sqlite") as store:
         assert store.search_available
     # re-importing the same bundle changes nothing: the archives already applied are skipped
     before = {p.name: p.read_bytes() for p in data.glob("constit*.sqlite")}
@@ -270,13 +285,14 @@ def test_cli_sync_and_import(tarballs, keys, tmp_path, capsys):
     out = tmp_path / "bundles"
     assert main(["sync", "--no-download", "--key", str(keys[0]), "--tarballs", str(tarballs),
                  "--out", str(out)]) == 0
-    bundle = out / "legiclone-bundle-20261123"
+    bundle = out / "legiclone-bundle-20261125"
     assert "Bundle signé" in capsys.readouterr().out
     data = tmp_path / "data"
     assert main(["import", "bundle", str(bundle), "--allowed-signers", str(keys[1]), "--data-dir", str(data)]) == 0
     printed = capsys.readouterr().out
     assert "Import LEGI terminé : corpus du 2026-11-16" in printed
     assert "Import CONSTIT terminé : corpus du 2026-11-23" in printed
+    assert "Import CASS terminé : corpus du 2026-11-25" in printed
     _tamper_archive(bundle)
     assert main(["import", "bundle", str(bundle), "--allowed-signers", str(keys[1]), "--data-dir", str(data)]) == 1
     assert "Bundle refusé : Empreinte SHA-256 invalide" in capsys.readouterr().err

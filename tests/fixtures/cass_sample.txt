@@ -1,0 +1,32 @@
+# Échantillon CASS : une décision par ligne, identifiant DILA (JURITEXT…) ou numéro de pourvoi
+# (NUMERO_AFFAIRE, ex. « 19-12.345 »). Commentaires après « # ».
+# Le numéro de pourvoi n'est pas unique : on désigne ici chaque décision par son identifiant.
+
+# Une décision par formation
+JURITEXT000007046800  # Chambre sociale (00-12431)
+JURITEXT000020576274  # 1re chambre civile (07-21881)
+JURITEXT000020576519  # 2e chambre civile (08-12105)
+JURITEXT000020576566  # 3e chambre civile (08-15907)
+JURITEXT000020838432  # Chambre commerciale (08-18598)
+JURITEXT000007056669  # Chambre criminelle (80-90884), années 1980
+JURITEXT000019686346  # Assemblée plénière (07-42799)
+JURITEXT000019603590  # Chambre mixte (04-16174)
+JURITEXT000019025171  # Avis (08-00001), nature AVIS
+JURITEXT000019533099  # Ordonnance du premier président (07-20355), nature ORDONNANCE
+JURITEXT000019936728  # Commission de réparation des détentions (6C-RD036) : numéro atypique, SOMMAIRE vide
+
+# Hors Cour de cassation et décisions anciennes
+JURITEXT000019425557  # Tribunal des conflits (08-03639) : dossier JURI, FORMATION vide, AUTRES_DECISIONS
+JURITEXT000006951613  # Chambres réunies, années 1850 : aucun NUMERO_AFFAIRE
+JURITEXT000007029338  # NATURE vide (27-34000)
+
+# Même numéro de pourvoi, plusieurs décisions
+JURITEXT000042128145  # 18-18542 : renvoi devant la CJUE ┐ même pourvoi,
+JURITEXT000045733406  # 18-18542 : cassation partielle  ┘ deux décisions (ECLI renseigné)
+JURITEXT000047201112  # 21-86418 : QPC incidente, renvoi au CC ┐ même pourvoi ;
+JURITEXT000047910857  # 21-86418 : 5 NUMERO_AFFAIRE ou plus    ┘ la seconde liste plusieurs pourvois
+
+# Contenus et liens particuliers
+JURITEXT000035625020  # CONTENU vide (17-04078)
+JURITEXT000021472282  # LIEN SUITE_PROCEDURALE vers un autre JURITEXT (08-13643)
+JURITEXT000023498407  # QPC, renvoi au Conseil constitutionnel (10-40056)

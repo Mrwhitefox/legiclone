@@ -33,6 +33,8 @@ Deux interfaces : web (humains), API REST + serveur MCP (IA). Feuille de route :
   (écrit dans `data/legi.sqlite` et `data/legi-fts.sqlite`).
 - Import CONSTIT (index et plein texte compris) : `docker compose run --rm dev python -m legiclone import constit`
   (archives `*constit_global_*` et `CONSTIT_*` de `data/tarballs`, écrit `data/constit.sqlite` et `data/constit-fts.sqlite`).
+- Import CASS (index et plein texte compris) : `docker compose run --rm dev python -m legiclone import cass`
+  (archives `*cass_global_*` et `CASS_*` de `data/tarballs`, écrit `data/cass.sqlite` et `data/cass-fts.sqlite`).
 - Site web, API REST et serveur MCP (`/mcp`) : `docker compose run --rm dev python -m legiclone serve` (ouvre chaque fonds `data/<fonds>.sqlite` + `data/<fonds>-fts.sqlite` présent, ADR 0008).
 - Régénérer la fixture LEGI : `docker compose run --rm dev python scripts/make_legi_fixture.py`
 - Régénérer la fixture CONSTIT : `docker compose run --rm dev python scripts/make_constit_fixture.py` (`--stats` : décompte par nature).

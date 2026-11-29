@@ -44,8 +44,14 @@ Fait (2026-11-29) : fixture, importeur `legiclone.importers.constit`, index et p
 outils MCP `get_decision`, `find_decisions`, `search_decisions` (communs aux fonds de décisions), pages `/constit/decisions…`.
 Import complet réussi sur les vraies archives (corpus du 2026-11-23). `sync` et `import bundle` traitent LEGI et CONSTIT.
 
-### 5.3 CASS, puis 5.4 JADE
+### 5.3 CASS ✅
 Décisions de justice : réutilisent l'essentiel de l'importeur et du modèle de 5.2.
+Fait (2026-11-29) : fixture, importeur `legiclone.importers.cass` (pourvois, sommaires, liens, entités cp1252), index et plein texte,
+base commune `DecisionStore` partagée avec CONSTIT, `CassStore` (recherche par ECLI, pourvoi ou numéro de registre), API, MCP et web.
+Import complet réussi sur les vraies archives (corpus du 2026-11-25, 145 574 décisions). `sync` et `import bundle` traitent LEGI, CONSTIT et CASS.
+
+### 5.4 JADE
+Réutilise `DecisionStore` et les leçons de CASS (`.claude/skills/nouveau-fonds/lecons.md`).
 
 ### 5.5 JORF — en dernier
 Proche de LEGI (articles, sections) mais sans consolidation, et le plus volumineux.

@@ -54,3 +54,4 @@ Deux contraintes viennent de legi.py :
 - Les autres fonds (étape 5) ajoutent leur répertoire au bundle (`jorf/`, `cass/`…) et leur entrée dans `MANIFEST.json`.
   Fait pour CONSTIT (2026-11-29) : registre `FONDS_SPECS` de `legiclone.bundle`, `sync --fonds`,
   `import bundle --data-dir` (une base par fonds, ADR 0008). Le format du bundle reste `1` : un bundle LEGI seul reste valide.
+  Fait pour CASS (2026-11-29) : entrée `cass` de `FONDS_SPECS`, `download_cass`.

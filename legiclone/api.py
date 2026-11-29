@@ -20,6 +20,7 @@ from legiclone.mcp import create_mcp, mcp_routes
 from legiclone.models import (
     Article, ArticleHit, ArticleVersion, Decision, DecisionHit, Document, Link, Section, Text, TextHit, TocEntry,
 )
+from legiclone.store.decisions import NATURE_HELP
 from legiclone.store.legi import MAX_LIMIT, SearchUnavailable
 from legiclone.web import mount_web, render_error
 
@@ -150,7 +151,7 @@ def create_app(library, host="127.0.0.1"):
         return {"data": [_corpus(s) for s in library.stores()]}
 
     @app.get("/api/{fonds}/documents/{document_id}", response_model=Envelope[Document],
-             summary="Résumé commun d'un document par identifiant DILA (LEGIARTI…, LEGITEXT…, CONSTEXT…)")
+             summary="Résumé commun d'un document par identifiant DILA (LEGIARTI…, LEGITEXT…, CONSTEXT…, JURITEXT…)")
     def get_document(fonds: str, document_id: str):
         store = library.get(fonds)
         if store is None:
@@ -271,7 +272,7 @@ def legi_router(store):
 
 
 def decisions_router(store):
-    """Routes of a fonds of decisions (CONSTIT…), to mount under `/api/<fonds>`.
+    """Routes of a fonds of decisions (CONSTIT, CASS…), to mount under `/api/<fonds>`.
 
     A decision has a decision date, neither state nor validity dates (ADR 0005).
     """
@@ -279,7 +280,7 @@ def decisions_router(store):
     fonds = store.corpus.fonds
     Limit = Annotated[int, Query(ge=1, le=MAX_LIMIT)]
     Offset = Annotated[int, Query(ge=0)]
-    Nature = Annotated[str | None, Query(description="Nature DILA : DC, QPC, AN, L…")]
+    Nature = Annotated[str | None, Query(description=NATURE_HELP)]
 
     def envelope(data):
         return _envelope(store, data)
@@ -289,7 +290,7 @@ def decisions_router(store):
         return envelope(_corpus(store))
 
     @r.get("/decisions/{decision_id}", response_model=Envelope[Decision],
-           summary="Décision par identifiant DILA (CONSTEXT…)")
+           summary="Décision par identifiant DILA (CONSTEXT…, JURITEXT…)")
     def get_decision(decision_id: str):
         decision = store.decision(decision_id)
         if decision is None:
@@ -297,9 +298,11 @@ def decisions_router(store):
         return envelope(asdict(decision))
 
     @r.get("/decisions", response_model=Envelope[list[DecisionHit]],
-           summary="Décisions par numéro (« 2010-1 », « 2010-1 QPC »), ou les plus récentes sans numéro")
+           summary="Décisions par numéro (« 2010-1 QPC », pourvoi « 07-21.881 », ECLI), "
+                   "ou les plus récentes sans numéro")
     def get_decisions(
-        number: Annotated[str | None, Query(alias="numero", description="Numéro de la décision, nature facultative. "
+        number: Annotated[str | None, Query(alias="numero", description="Numéro de la décision, nature facultative "
+                                            "(CASS : pourvoi, ECLI ou registre). "
                                             "Un numéro n'est pas unique : la réponse peut en contenir plusieurs.")]
         = None,
         nature: Nature = None, limit: Limit = 20, offset: Offset = 0,

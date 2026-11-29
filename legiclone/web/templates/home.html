@@ -21,7 +21,7 @@
 {% for s in decision_stores %}
 <h2>Décisions (fonds {{ s.corpus.fonds }})</h2>
 <form class="inline" action="/{{ s.corpus.key }}/decisions" method="get">
-  <label>Numéro <input type="search" name="numero" placeholder="2010-1 QPC, 71-44 DC…"></label> <button>Afficher</button>
+  <label>Numéro <input type="search" name="numero" placeholder="{{ s.number_hint }}"></label> <button>Afficher</button>
 </form>
 <p><a href="/{{ s.corpus.key }}/decisions">Toutes les décisions, les plus récentes d'abord</a></p>
 {% endfor %}

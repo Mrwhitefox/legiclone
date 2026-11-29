@@ -94,15 +94,42 @@ def constit_db(constit_import):
     conn.close()
 
 
+CASS_GLOBAL_ARCHIVE = "cass_global_20261108-140000.tar.gz"
+CASS_DELTA_ARCHIVE = "CASS_20261125-221117.tar.gz"
+
+
 @pytest.fixture(scope="session")
-def make_full_app(legi_import, constit_import):
-    """`make_full_app(legi=True, **kwargs)`: a new app over LEGI and CONSTIT (or CONSTIT alone)."""
+def cass_import(tmp_path_factory):
+    """CASS import of the fixtures (global archive + delta). Returns (db_path, fts_path, corpus)."""
+    from legiclone.importers.cass import import_cass
+
+    tarballs = tmp_path_factory.mktemp("cass_tarballs")
+    for name in (CASS_GLOBAL_ARCHIVE, CASS_DELTA_ARCHIVE):
+        shutil.copy(FIXTURES / name, tarballs / name)
+    d = tmp_path_factory.mktemp("cass")
+    db_path, fts_path = d / "cass.sqlite", d / "cass-fts.sqlite"
+    return db_path, fts_path, import_cass(db_path, tarballs, fts_path)
+
+
+@pytest.fixture
+def cass_db(cass_import):
+    conn = sqlite3.connect(f"file:{cass_import[0]}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    yield conn
+    conn.close()
+
+
+@pytest.fixture(scope="session")
+def make_full_app(legi_import, constit_import, cass_import):
+    """`make_full_app(legi=True, cass=False, **kwargs)`: a new app over LEGI, CONSTIT and, if asked, CASS."""
     from legiclone.api import create_app
     from legiclone.store import Library
 
-    def make(legi=True, constit_fts=True, **kwargs):
+    def make(legi=True, constit_fts=True, cass=False, **kwargs):
         paths = {"constit": (constit_import[0], constit_import[1] if constit_fts else None)}
         if legi:
             paths = {"legi": (legi_import[0], legi_import[1]), **paths}
+        if cass:
+            paths["cass"] = (cass_import[0], cass_import[1])
         return create_app(Library.from_paths(paths), **kwargs)
     return make

@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, ValidationError
 from legiclone.models import (
     Article, ArticleHit, ArticleVersion, Decision, DecisionHit, Document, Link, Section, Text, TextHit, TocEntry,
 )
+from legiclone.store.decisions import NATURE_HELP
 from legiclone.store.legi import MAX_LIMIT, SearchUnavailable
 
 INSTRUCTIONS = """\
@@ -32,9 +33,12 @@ Les codes et les textes sont désignés par leur identifiant `cid` (LEGITEXT… 
 la date du jour. `valid_until` vide signifie : sans date de fin de vigueur."""
 
 DECISIONS_INSTRUCTIONS = """\
-Décisions ({fonds}) : cite l'identifiant DILA (CONSTEXT…), le numéro, la nature et la date de la décision.
+Décisions ({fonds}) : cite l'identifiant DILA (CONSTEXT…, JURITEXT…), le numéro (ou le pourvoi),
+la juridiction et la date de la décision.
 Une décision n'a ni état ni dates de vigueur. Un numéro n'est pas unique : `find_decisions` peut renvoyer
-plusieurs décisions (natures différentes, republications) ; `get_decision` donne le texte par identifiant."""
+plusieurs décisions (natures différentes, republications, pourvoi jugé deux fois) ; `get_decision` donne
+le texte par identifiant. CASS : `find_decisions` prend un numéro de pourvoi (« 07-21.881 »), un ECLI
+ou un numéro de registre."""
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 
@@ -126,7 +130,8 @@ def create_mcp(library):
     @tool(annotations=READ_ONLY)
     def get_document(
         fonds: Annotated[str, Field(description=f"Fonds : {', '.join(c.fonds for c in corpora)}.")],
-        document_id: Annotated[str, Field(description="Identifiant DILA (LEGIARTI…, LEGITEXT…, CONSTEXT…).")],
+        document_id: Annotated[str, Field(
+            description="Identifiant DILA (LEGIARTI…, LEGITEXT…, CONSTEXT…, JURITEXT…).")],
     ) -> Envelope[Document]:
         """Résumé commun d'un document par son identifiant DILA : fonds, type, titre, nature,
         date de référence, date du corpus."""
@@ -248,10 +253,10 @@ def _legi_tools(mcp, store):
         return envelope([asdict(h) for h in call(store.search_texts, query, nature, state, date, limit, offset)])
 
 def _decision_tools(mcp, stores):
-    """Tools common to the fonds of decisions (CONSTIT…), `stores` by key: the fonds is a parameter."""
+    """Tools common to the fonds of decisions (CONSTIT, CASS…), `stores` by key: the fonds is a parameter."""
     names = ", ".join(s.corpus.fonds for s in stores.values())
     Fonds = Annotated[str, Field(description=f"Fonds de décisions : {names}.")]
-    Nature = Annotated[str | None, Field(description="Nature DILA : DC, QPC, AN, L…")]
+    Nature = Annotated[str | None, Field(description=NATURE_HELP)]
 
     def store_of(fonds):
         store = stores.get(fonds.lower())
@@ -271,9 +276,11 @@ def _decision_tools(mcp, stores):
 
     @tool(annotations=READ_ONLY)
     def get_decision(
-        fonds: Fonds, decision_id: Annotated[str, Field(description="Identifiant DILA de la décision (CONSTEXT…).")],
+        fonds: Fonds,
+        decision_id: Annotated[str, Field(description="Identifiant DILA de la décision (CONSTEXT…, JURITEXT…).")],
     ) -> Envelope[Decision]:
-        """Texte et métadonnées d'une décision (numéro, nature, date, solution, ECLI, loi contrôlée)."""
+        """Texte et métadonnées d'une décision : numéro, nature, date, solution, ECLI ;
+        CONSTIT : loi contrôlée ; CASS : formation, pourvois, sommaire, Bulletin, suites procédurales."""
         store = store_of(fonds)
         decision = store.decision(decision_id)
         if decision is None:
@@ -283,7 +290,8 @@ def _decision_tools(mcp, stores):
     @tool(annotations=READ_ONLY)
     def find_decisions(
         fonds: Fonds,
-        number: Annotated[str, Field(description="Numéro, nature facultative : « 2010-1 », « 2010-1 QPC », « 71-44 DC ».")],
+        number: Annotated[str, Field(description="CONSTIT : numéro, nature facultative (« 2010-1 », « 2010-1 QPC »,"
+                                                 " « 71-44 DC »). CASS : pourvoi (« 07-21.881 »), ECLI ou registre.")],
         nature: Nature = None,
     ) -> Envelope[list[DecisionHit]]:
         """Décisions portant un numéro, les plus récentes d'abord (sans leur texte). Il peut y en avoir plusieurs."""

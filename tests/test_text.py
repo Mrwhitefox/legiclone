@@ -1,4 +1,4 @@
-from legiclone.text import html_to_text
+from legiclone.text import fix_cp1252, html_to_text
 
 
 def test_empty():
@@ -27,3 +27,11 @@ def test_no_markup_left():
     out = html_to_text('<div class="x"><b>Gras</b> et <i>italique</i><!-- note --><font size="2">.</font></div>')
     assert out == "Gras et italique."
     assert "<" not in out
+
+
+def test_fix_cp1252():
+    assert fix_cp1252(None) is None
+    assert fix_cp1252("") == ""
+    assert fix_cp1252("attendu\x85 \x93c\x9cur\x94") == "attendu… “cœur”"
+    assert fix_cp1252("\x81") == "\x81"  # undefined in cp1252: left as is
+    assert fix_cp1252("Président : é ü") == "Président : é ü"

@@ -70,3 +70,45 @@ docker compose run --rm dev python scripts/make_constit_fixture.py --stats  # d�
 ```
 
 Le script choisit la dernière archive globale et le dernier delta de `data/tarballs`, et échoue si une décision est introuvable.
+
+# CASS
+
+> **Source** : DILA, fonds CASS (décisions de la Cour de cassation publiées au bulletin, et du Tribunal des conflits),
+> [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
+> Extraits non modifiés des archives publiées par la DILA.
+
+| Fichier | Contenu |
+|---|---|
+| `cass_global_20261108-140000.tar.gz` | Échantillon de l'archive globale `Freemium_cass_global_20261108-140000.tar.gz` : les 21 décisions listées dans `cass_sample.txt`, avec leurs chemins (`cass/global/<chambre>/JURI/TEXT/…/JURITEXT….xml`) et dates de modification d'origine |
+| `CASS_20261125-221117.tar.gz` | Delta DILA du 2026-11-25, copié en entier (76 Ko, 23 décisions, aucune liste de suppression), appliqué après l'archive globale |
+| `cass_sample.txt` | Liste commentée de l'échantillon (identifiants `JURITEXT…`) |
+
+## Contenu de l'échantillon
+
+Un fichier XML par décision, identifiant `JURITEXT…`. L'archive globale compte 145 421 décisions, toutes marquées
+`PUBLI_BULL publie="oui"`. Le dossier de second niveau suit la chambre (`civile`, `sociale`, `criminelle`, `commerciale`).
+Les autres formations et le Tribunal des conflits sont directement sous `cass/global/JURI`.
+Dans le delta, les chemins sont préfixés par `<date>/juri/` : `20261125-221117/juri/cass/global/civile/JURI/…`.
+
+- **Une décision par formation** : chambre sociale, 1re, 2e et 3e chambres civiles, commerciale, criminelle (1981),
+  assemblée plénière, chambre mixte, avis (nature `AVIS`), ordonnance du premier président (nature `ORDONNANCE`),
+  commission de réparation des détentions (numéro `6C-RD036`, `SOMMAIRE` vide).
+- **Hors Cour de cassation et décisions anciennes** : Tribunal des conflits (`JURITEXT000019425557`, `FORMATION` vide,
+  nature `AUTRES_DECISIONS`) ; chambres réunies, 1858, sans `NUMERO_AFFAIRE` ; une décision à `NATURE` vide.
+- **Même numéro de pourvoi, plusieurs décisions** : 18-18542 (renvoi devant la CJUE en 2020, puis arrêt en 2022) et
+  21-86418 (QPC en février 2023, puis arrêt en juillet 2023 avec 8 numéros de pourvoi). Seul l'identifiant DILA est unique.
+- **Contenus et liens** : `CONTENU` vide (`JURITEXT000035625020`), `LIEN typelien="SUITE_PROCEDURALE"` vers un autre
+  `JURITEXT` (`JURITEXT000021472282`), QPC renvoyée au Conseil constitutionnel (10-40056).
+
+Ailleurs dans le fonds : `SOLUTION` en texte libre peu normalisé (« REJET », « REJET. », « REJET ; »…),
+décisions remontant à 1800, contenus jusqu'à 1,1 Mo, HTML rare dans le contenu (`p`, `font`, `i`, `em`, `strong`).
+
+## Régénérer l'échantillon
+
+```sh
+docker compose run --rm dev python scripts/make_cass_fixture.py          # échantillon + dernier delta
+docker compose run --rm dev python scripts/make_cass_fixture.py --stats  # décompte par formation, nature, solution…, balises
+```
+
+Le script choisit la dernière archive globale et le dernier delta de `data/tarballs`, et échoue si une décision est introuvable.
+Un delta de plus de 2 Mo est réduit à ses fichiers non XML et à ses 20 premiers XML.

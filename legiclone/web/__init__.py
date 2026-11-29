@@ -78,6 +78,7 @@ def render(request, name, status=200, store=None, page_fonds=None, **context):
         {"corpora": library.corpora(), "corpus": store.corpus if store else None, "page_fonds": page_fonds,
          "base": f"/{store.corpus.key}" if store else "",
          "search_available": store.search_available if store else False,
+         "titled": getattr(store, "titled", False),
          "search_choices": _search_choices(request), **context},
         status_code=status,
     )
@@ -208,7 +209,8 @@ def _router():
             hits = store.recent(nature or None, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE)
             hits, has_next = hits[:PAGE_SIZE], len(hits) > PAGE_SIZE
         return render(request, "decisions.html", store=store, hits=hits, has_next=has_next, page=page,
-                      number=numero.strip() or None, nature=nature or None, natures=store.natures(), error=None)
+                      number=numero.strip() or None, nature=nature or None, natures=store.natures(), error=None,
+                      number_hint=store.number_hint)
 
     @r.get("/{fonds}/decisions/{decision_id}")
     def decision(request: Request, fonds: str, decision_id: str):

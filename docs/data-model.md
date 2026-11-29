@@ -332,3 +332,154 @@ ajoute juridiction, numéro, solution, ECLI, NOR, référence JO, loi contrôlé
 - **Champs vides** : `SOLUTION` (ORGA, PDR), `TITRE_JO`, `NOR`, `ANCIEN_ID`. Ne pas afficher de libellé vide.
 - **HTML** : seulement des `<br/>` et `&amp;`. Le même nettoyage que LEGI (`legiclone.text.html_to_text`) suffit.
 - **`URL_CC`** pointe vers le site du Conseil constitutionnel : référence affichée, jamais chargée (airgap).
+
+# CASS — `cass.sqlite`
+
+> **Source** : DILA, fonds CASS (arrêts de la Cour de cassation publiés au Bulletin et décisions du Tribunal des conflits,
+> open data Légifrance), importé par `legiclone.importers.cass` (ADR 0005). Structure relevée sur les fixtures
+> (`tests/fixtures/README.md`) et sur `make_cass_fixture.py --stats` : archive globale du 2026-11-08, delta du 2026-11-25.
+> **Volumétrie** (archive globale du 2026-11-08) : 145 421 décisions, dont environ 700 du Tribunal des conflits.
+
+## K1. Archives et XML
+
+- **Une décision = un fichier** `cass/global/<chambre>/…/JURI/TEXT/…/JURITEXT….xml`, où `<chambre>` vaut
+  `civile`, `sociale`, `criminelle` ou `commerciale`, et peut manquer (`cass/global/JURI/…`). On ne se sert pas du
+  chemin : la formation vient du XML. Dans un delta, le chemin est précédé de `<AAAAMMJJ-HHMMSS>/juri/`.
+- Un fichier du delta **remplace en entier** la décision de même identifiant, tables annexes comprises.
+- **Suppressions** : aucune `liste_suppression_*.dat` observée. Format supposé identique à LEGI (*hypothèse à confirmer*),
+  testé sur un delta synthétique comme pour CONSTIT.
+- Racine `TEXTE_JURI_JUDI`, UTF-8, sans namespace :
+
+```
+TEXTE_JURI_JUDI
+├── META
+│   ├── META_COMMUN : ID, ANCIEN_ID, ORIGINE (= JURI), URL, NATURE
+│   └── META_SPEC
+│       ├── META_JURI : TITRE, DATE_DEC, JURIDICTION, NUMERO, SOLUTION
+│       └── META_JURI_JUDI : NUMEROS_AFFAIRES/NUMERO_AFFAIRE*, PUBLI_BULL (@publie), FORMATION,
+│                            FORM_DEC_ATT, DATE_DEC_ATT, SIEGE_APPEL, JURI_PREM, LIEU_PREM, DEMANDEUR,
+│                            DEFENDEUR, PRESIDENT, AVOCAT_GL, AVOCATS, RAPPORTEUR, ECLI
+├── TEXTE
+│   ├── BLOC_TEXTUEL/CONTENU   corps de la décision (HTML : <br/>, <p> et <font> rares)
+│   ├── SOMMAIRE               SCT (@ID, @TYPE) : titrage ; ANA (@ID) : analyse — texte brut, plusieurs de chaque
+│   └── CITATION_JP/CONTENU    jurisprudence citée (HTML)
+└── LIENS/LIEN*               @typelien CITATION (texte libre) ou SUITE_PROCEDURALE (@id JURITEXT, @datesignatexte)
+```
+
+## K2. Identifiants
+
+| Champ | Exemple | Remarque |
+|---|---|---|
+| `ID` | `JURITEXT` + 12 chiffres | **seule clé unique**, seul préfixe observé |
+| `NUMERO_AFFAIRE` | `07-21881`, `6C-RD036` | numéro de pourvoi, sans point ; 0 à 59 par décision ; **partagé** par plusieurs décisions (`18-18542`, `21-86418`) |
+| `NUMERO` | `P2000653`, `T1704078` (TC) | numéro de registre, souvent vide |
+| `ECLI` | `ECLI:FR:CCASS:AAAA:<code>`, `ECLI:FR:TC:AAAA:<num>` | souvent absent |
+| `ANCIEN_ID` | `CX…X000` | vide ou ancien format : **non stocké** |
+
+Le `TITRE` écrit les pourvois avec un point (`07-21.881`). Aucun identifiant d'un autre fonds dans les citations ;
+les suites procédurales pointent vers d'autres `JURITEXT`.
+
+## K3. Schéma proposé
+
+Schéma propre à LegiClone. Chaînes vides du XML → `NULL`, espaces de début et de fin retirés. Les champs toujours vides
+(`SIEGE_APPEL`, `JURI_PREM`, `LIEU_PREM`, `DEMANDEUR`, `DEFENDEUR`) et `PUBLI_BULL/@publie` (toujours `oui`) ne sont pas stockés.
+
+```sql
+CREATE TABLE decisions (
+    id           TEXT PRIMARY KEY,  -- ID, JURITEXT…
+    juridiction  TEXT,              -- JURIDICTION : « Cour de cassation », « Tribunal des conflits »
+    formation    TEXT,              -- FORMATION : CHAMBRE_CIVILE_1, CHAMBRE_CRIMINELLE, ASSEMBLEE_PLENIERE… ; NULL si vide
+    nature       TEXT,              -- NATURE : ARRET, ORDONNANCE, AVIS, AUTRES_DECISIONS ; NULL si vide
+    numero       TEXT,              -- NUMERO (registre), NULL si vide
+    date_dec     TEXT NOT NULL,     -- DATE_DEC, AAAA-MM-JJ : la date de référence (ADR 0005)
+    titre        TEXT,
+    solution     TEXT,              -- SOLUTION, valeur brute (casse et ponctuation non normalisées)
+    ecli         TEXT,
+    publi_bull   TEXT,              -- texte de PUBLI_BULL (« Bulletin 2009, I, n° 83 »), NULL si vide
+    form_dec_att TEXT,              -- FORM_DEC_ATT, texte libre (juridiction de la décision attaquée)
+    date_dec_att TEXT,              -- DATE_DEC_ATT, AAAA-MM-JJ ou NULL
+    president    TEXT,
+    avocat_gl    TEXT,
+    avocats      TEXT,
+    rapporteur   TEXT,
+    contenu      TEXT,              -- BLOC_TEXTUEL/CONTENU, HTML (cp1252 corrigé, K5) ; NULL si vide
+    citation_jp  TEXT,              -- CITATION_JP/CONTENU, HTML ; NULL si vide
+    _archive     TEXT NOT NULL,
+    _mtime       INTEGER NOT NULL
+);
+CREATE TABLE affaires (            -- pourvois (NUMEROS_AFFAIRES/NUMERO_AFFAIRE)
+    decision_id TEXT NOT NULL,
+    numero      TEXT NOT NULL,      -- tel que donné par la DILA (07-21881)
+    PRIMARY KEY (decision_id, numero)
+);
+CREATE TABLE sommaires (           -- SOMMAIRE, dans l'ordre du XML
+    decision_id TEXT NOT NULL,
+    rang        INTEGER NOT NULL,
+    balise      TEXT NOT NULL,      -- SCT (titrage) ou ANA (analyse)
+    type        TEXT,               -- SCT/@TYPE
+    sid         TEXT,               -- @ID
+    texte       TEXT NOT NULL,
+    PRIMARY KEY (decision_id, rang)
+);
+CREATE TABLE liens (               -- LIENS/LIEN, dans l'ordre du XML
+    decision_id TEXT NOT NULL,
+    rang        INTEGER NOT NULL,
+    typelien    TEXT NOT NULL,      -- CITATION ou SUITE_PROCEDURALE
+    cible_id    TEXT,               -- @id (JURITEXT…), NULL pour une citation
+    date        TEXT,               -- @datesignatexte, NULL si absent
+    texte       TEXT,               -- texte du lien (citation en clair)
+    PRIMARY KEY (decision_id, rang)
+);
+CREATE TABLE archives (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- meta : fonds = CASS, last_update = AAAAMMJJ-HHMMSS de la dernière archive appliquée, schema_version = 1
+```
+
+**Index** (ADR 0006, après chaque import, puis `ANALYZE`) :
+- `lc_decisions_date (date_dec)` ; `lc_decisions_juridiction_date (juridiction, date_dec)` ;
+  `lc_decisions_formation_date (formation, date_dec)` : listes et filtres ;
+- `lc_decisions_numero (numero)`, `lc_decisions_ecli (ecli)` : recherche par référence ;
+- `lc_affaires_numero (numero)` : recherche par pourvoi ;
+- `lc_liens_cible (cible_id)` : suites procédurales inverses (« décisions qui renvoient à celle-ci »).
+
+**Plein texte** : `cass-fts.sqlite`, reconstruit en entier puis basculé par `rename` (ADR 0006) :
+
+```sql
+CREATE VIRTUAL TABLE decisions_fts USING fts5(
+    titre, sommaire, texte,             -- sommaire = SCT + ANA ; texte = contenu nettoyé (+ citation_jp)
+    id UNINDEXED, numero UNINDEXED, nature UNINDEXED, date_dec UNINDEXED, solution UNINDEXED,
+    juridiction UNINDEXED, formation UNINDEXED,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- last_update, fts_schema_version
+```
+
+**Correspondance avec le modèle commun** : `fonds = "CASS"`, `id`, `kind = "decision"`, `title = titre`, `nature`,
+`date = date_dec`, `corpus_date` tiré de `meta.last_update`. `legiclone.models.Decision` est commun aux fonds de décisions :
+`nature` et `number` (ici le numéro de registre) peuvent être `None` ; les champs propres à un fonds ont une valeur par défaut.
+CASS remplit `formation`, `case_numbers` (pourvois), `summary` (SCT + ANA, dans l'ordre), `bulletin`, `appealed_court`/`appealed_date`
+(`FORM_DEC_ATT`, `DATE_DEC_ATT`), `president`, `advocate_general`, `lawyers`, `rapporteur`, `cited_case_law` (`CITATION_JP`),
+`cited_texts` (textes des `CITATION`) et `related` (`RelatedDecision` : suites procédurales dans les deux sens,
+`in_fonds` faux pour une cour d'appel). NOR, loi contrôlée et URL restent `None`.
+Dans une liste (`DecisionHit`), `number` donne les pourvois (« 18-18542, 18-21814 »). Le web titre une décision CASS par son `titre` DILA.
+
+## K4. Import
+
+Même déroulé que C4 (globale la plus récente, deltas dans l'ordre, table `archives`, index puis plein texte).
+Remplacer ou supprimer une décision, c'est la remplacer ou la supprimer dans `decisions`, `affaires`, `sommaires` et `liens`,
+dans la même transaction.
+
+## K5. Pièges
+
+- **Pourvoi** : saisi `07-21.881` par l'utilisateur et dans le titre, stocké `07-21881`. La recherche retire points et
+  espaces avant de comparer. Un pourvoi peut renvoyer **plusieurs** décisions, et une décision porter jusqu'à 59 pourvois.
+- **Entités cp1252** : `&#133;`, `&#147;`, `&#148;`, `&#156;`… donnent des caractères de contrôle U+0080–U+009F.
+  On les remappe **à l'import** via cp1252 (`…`, `“`, `”`, `œ`), dans une fonction de `legiclone.text`, sur tous les champs texte.
+- **HTML** : `<br/>`, `<br clear="none"/>`, `<p>` et `<font>` rares, tabulations et NBSP : `html_to_text` à vérifier sur ces cas.
+  Quelques `<br/>` doublement échappés (`&lt;br/&gt;` dans le XML, vu dans `CITATION_JP`) : rétablis en `<br/>` à l'import.
+- **Champs vides** : `CONTENU` (2 929 décisions), `NATURE` (377), `FORMATION` (dont tout le Tribunal des conflits), `NUMERO`, `ECLI`.
+  Ne pas afficher de libellé vide ; une décision sans contenu reste importée (titre et sommaire).
+- **Taille** : `CONTENU` jusqu'à 1,1 Mo pour une décision : extraits FTS limités, pas de chargement en liste.
+- **Dates** anciennes (dès 1858) : ne pas supposer de date minimale.
+- **`SOLUTION`** et **`FORM_DEC_ATT`** en texte libre : afficher tels quels, sans filtre par valeur.
+- **Citations** (`LIEN` de type `CITATION`) : texte libre sans identifiant, donc **aucun lien résolu vers LEGI**.
