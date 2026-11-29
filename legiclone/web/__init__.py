@@ -1,6 +1,6 @@
 """Web pages: server-side rendering with Jinja2 over the core (ADR 0003).
 
-No CDN, no remote font, no JavaScript: the CSS ships with the package (`static/`) and every page is
+No CDN, no remote font, no JavaScript: the CSS and the Marianne fonts ship with the package (`static/`) and every page is
 served with a `Content-Security-Policy` restricted to the site itself. Every page quotes the DILA
 source and the corpus date (footer), and every result its DILA identifier, state and validity dates.
 """
@@ -18,7 +18,7 @@ from legiclone.store.legi import SearchUnavailable
 HERE = Path(__file__).parent
 PAGE_SIZE = 20
 MAX_SECTION_ARTICLES = 500  # beyond this, a section page shows its tree instead of the articles' text
-CSP = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'"
+CSP = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'"
 
 STATES = {
     "VIGUEUR": "En vigueur",

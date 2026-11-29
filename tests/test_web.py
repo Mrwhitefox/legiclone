@@ -123,9 +123,21 @@ def test_static_css(client):
     assert r.status_code == 200 and "text/css" in r.headers["content-type"]
 
 
+def test_marianne_fonts_served_locally(client):
+    """Every font declared in the CSS is shipped in the package and served by the site."""
+    css = client.get("/static/style.css").text
+    fonts = re.findall(r"url\((fonts/[^)]+\.woff2)\)", css)
+    assert fonts and "Marianne" in css
+    for font in fonts:
+        r = client.get(f"/static/{font}")
+        assert r.status_code == 200 and r.content[:4] == b"wOF2", font
+    assert "font-src 'self'" in client.get("/").headers["content-security-policy"]
+
+
 def test_no_remote_resource_in_package():
     """No template or static file references a remote resource (ADR 0003)."""
-    files = [f for f in Path(legiclone.web.__file__).parent.rglob("*") if f.is_file() and f.suffix != ".pyc"]
+    binary = {".pyc", ".woff2"}
+    files = [f for f in Path(legiclone.web.__file__).parent.rglob("*") if f.is_file() and f.suffix not in binary]
     assert any(f.suffix == ".css" for f in files) and any(f.suffix == ".html" for f in files)
     for f in files:
         assert not REMOTE.search(f.read_text(encoding="utf-8")), f

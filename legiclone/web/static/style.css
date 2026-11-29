@@ -1,4 +1,9 @@
-/* Polices système uniquement : aucune police distante. */
+/* Police Marianne (marque de l'État, fichiers issus du DSFR) servie localement : aucune police distante. */
+@font-face { font-family: Marianne; src: url(fonts/Marianne-Regular.woff2) format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: Marianne; src: url(fonts/Marianne-Regular_Italic.woff2) format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: Marianne; src: url(fonts/Marianne-Medium.woff2) format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: Marianne; src: url(fonts/Marianne-Bold.woff2) format("woff2"); font-weight: 600 700; font-style: normal; font-display: swap; }
+@font-face { font-family: Marianne; src: url(fonts/Marianne-Bold_Italic.woff2) format("woff2"); font-weight: 600 700; font-style: italic; font-display: swap; }
 :root {
   --fg: #1d1d1f; --muted: #5f6368; --bg: #fff; --line: #dadce0; --accent: #1a4f9c; --mark: #fff1a8;
   color-scheme: light dark;
@@ -7,7 +12,7 @@
   :root { --fg: #e8eaed; --muted: #a0a4a8; --bg: #17181a; --line: #3c4043; --accent: #8ab4f8; --mark: #5c4d00; }
 }
 * { box-sizing: border-box; }
-body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg); background: var(--bg); }
+body { margin: 0; font: 16px/1.55 Marianne, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg); background: var(--bg); }
 header, main, footer { max-width: 52rem; margin: 0 auto; padding: 0 1rem; }
 header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; padding-block: .8rem; border-bottom: 1px solid var(--line); }
 .brand { font-weight: 700; font-size: 1.2rem; text-decoration: none; color: var(--fg); }
