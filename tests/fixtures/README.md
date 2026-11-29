@@ -112,3 +112,46 @@ docker compose run --rm dev python scripts/make_cass_fixture.py --stats  # déco
 
 Le script choisit la dernière archive globale et le dernier delta de `data/tarballs`, et échoue si une décision est introuvable.
 Un delta de plus de 2 Mo est réduit à ses fichiers non XML et à ses 20 premiers XML.
+
+# JADE
+
+> **Source** : DILA, fonds JADE (décisions du Conseil d'État, des cours administratives d'appel, de quelques tribunaux
+> administratifs et du Tribunal des conflits), [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
+> Extraits non modifiés des archives publiées par la DILA.
+
+| Fichier | Contenu |
+|---|---|
+| `jade_global_20261108-140000.tar.gz` | Échantillon de l'archive globale `Freemium_jade_global_20261108-140000.tar.gz` : les 23 décisions listées dans `jade_sample.txt`, avec leurs chemins (`jade/global/<publie\|inedit>/CETA/TEXT/…/CETATEXT….xml`) et dates de modification d'origine |
+| `JADE_20261128-212330.tar.gz` | Delta DILA du 2026-11-28, copié en entier (288 Ko, 64 décisions dont 4 publiées, aucune liste de suppression, aucune décision commune avec l'échantillon global), appliqué après l'archive globale |
+| `jade_sample.txt` | Liste commentée de l'échantillon (identifiants `CETATEXT…`) |
+
+## Contenu de l'échantillon
+
+Un fichier XML par décision, identifiant `CETATEXT…`, racine `TEXTE_JURI_ADMIN`. L'archive globale compte 573 525 décisions,
+dont 61 200 sous `publie/` (publiées au Recueil Lebon ou mentionnées aux tables) et le reste sous `inedit/`. `PUBLI_RECUEIL` n'a pas d'attribut :
+seul le chemin indique la publication. Dans le delta, les chemins sont préfixés par `<date>/` : `20261128-212330/jade/global/inedit/…`.
+
+- **Conseil d'État** : juridiction écrite « CONSEIL D'ETAT » (anciennes) ou « CONSEIL D'ÉTAT » (récentes, avec ECLI) ;
+  sous-sections réunies (« 4 / 1 SSR »), juge des référés, président de la section du contentieux, rectification d'erreur
+  matérielle, décisions de 2020. `CETATEXT000008050846` a pour `DATE_DEC` la valeur bouche-trou `2999-01-01`.
+- **Cours administratives d'appel** : forme longue (« COUR ADMINISTRATIVE D'APPEL DE VERSAILLES ») ou courte
+  (« CAA DE MARSEILLE »), sans ville (`CETATEXT000027434813`), CAA de Toulouse (2022) ; `FORMATION` vide, `CONTENU` vide,
+  un `LIEN typelien="CITATION"` (sans `id`), entités cp1252 et `&lt;br` échappé (`CETATEXT000007422412`).
+- **Tribunal des conflits et tribunaux administratifs** : Tribunal des conflits (1873 et 1999) ; TA de Lyon sans numéro,
+  TA de Nantes avec un numéro `91-1310` ou deux numéros.
+- **Numéros de requête** : `NUMERO` regroupe parfois plusieurs requêtes en une chaîne (« 82263 82278 »,
+  « 89PA02668 90PA00259 89PA02675 90PA00260 », « 63099 ! 58711 »), et le même numéro peut désigner deux décisions
+  (`01PA03752` : `CETATEXT000007441907` et `CETATEXT000007443312`). Seul l'identifiant DILA est unique.
+
+Ailleurs dans le fonds : 90 graphies de juridiction, 600 de formation, 238 de type de recours, `SOLUTION` vide à 84 %,
+décisions remontant à 1870, contenus jusqu'à 382 000 caractères, HTML rare dans le contenu (`p`, `dispositif`, `em`, `strong`).
+
+## Régénérer l'échantillon
+
+```sh
+docker compose run --rm dev python scripts/make_jade_fixture.py          # échantillon + dernier delta
+docker compose run --rm dev python scripts/make_jade_fixture.py --stats  # décompte par juridiction, formation, type de recours…, balises
+```
+
+Le script choisit la dernière archive globale et le dernier delta de `data/tarballs`, et échoue si une décision est introuvable.
+Un delta de plus de 2 Mo est réduit à ses fichiers non XML et à ses 20 premiers XML.

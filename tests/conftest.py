@@ -119,17 +119,44 @@ def cass_db(cass_import):
     conn.close()
 
 
+JADE_GLOBAL_ARCHIVE = "jade_global_20261108-140000.tar.gz"
+JADE_DELTA_ARCHIVE = "JADE_20261128-212330.tar.gz"
+
+
 @pytest.fixture(scope="session")
-def make_full_app(legi_import, constit_import, cass_import):
-    """`make_full_app(legi=True, cass=False, **kwargs)`: a new app over LEGI, CONSTIT and, if asked, CASS."""
+def jade_import(tmp_path_factory):
+    """JADE import of the fixtures (global archive + delta). Returns (db_path, fts_path, corpus)."""
+    from legiclone.importers.jade import import_jade
+
+    tarballs = tmp_path_factory.mktemp("jade_tarballs")
+    for name in (JADE_GLOBAL_ARCHIVE, JADE_DELTA_ARCHIVE):
+        shutil.copy(FIXTURES / name, tarballs / name)
+    d = tmp_path_factory.mktemp("jade")
+    db_path, fts_path = d / "jade.sqlite", d / "jade-fts.sqlite"
+    return db_path, fts_path, import_jade(db_path, tarballs, fts_path)
+
+
+@pytest.fixture
+def jade_db(jade_import):
+    conn = sqlite3.connect(f"file:{jade_import[0]}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    yield conn
+    conn.close()
+
+
+@pytest.fixture(scope="session")
+def make_full_app(legi_import, constit_import, cass_import, jade_import):
+    """`make_full_app(legi=True, cass=False, jade=False, **kwargs)`: an app over LEGI, CONSTIT, and CASS, JADE if asked."""
     from legiclone.api import create_app
     from legiclone.store import Library
 
-    def make(legi=True, constit_fts=True, cass=False, **kwargs):
+    def make(legi=True, constit_fts=True, cass=False, jade=False, **kwargs):
         paths = {"constit": (constit_import[0], constit_import[1] if constit_fts else None)}
         if legi:
             paths = {"legi": (legi_import[0], legi_import[1]), **paths}
         if cass:
             paths["cass"] = (cass_import[0], cass_import[1])
+        if jade:
+            paths["jade"] = (jade_import[0], jade_import[1])
         return create_app(Library.from_paths(paths), **kwargs)
     return make

@@ -33,12 +33,14 @@ Les codes et les textes sont désignés par leur identifiant `cid` (LEGITEXT… 
 la date du jour. `valid_until` vide signifie : sans date de fin de vigueur."""
 
 DECISIONS_INSTRUCTIONS = """\
-Décisions ({fonds}) : cite l'identifiant DILA (CONSTEXT…, JURITEXT…), le numéro (ou le pourvoi),
+Décisions ({fonds}) : cite l'identifiant DILA (CONSTEXT…, JURITEXT…, CETATEXT…), le numéro (pourvoi, requête),
 la juridiction et la date de la décision.
 Une décision n'a ni état ni dates de vigueur. Un numéro n'est pas unique : `find_decisions` peut renvoyer
 plusieurs décisions (natures différentes, republications, pourvoi jugé deux fois) ; `get_decision` donne
 le texte par identifiant. CASS : `find_decisions` prend un numéro de pourvoi (« 07-21.881 »), un ECLI
-ou un numéro de registre."""
+ou un numéro de registre. JADE (juridiction administrative) : `find_decisions` prend un numéro de requête
+(« 519471 », « 26NT02677 ») ou un ECLI ; le paramètre `nature` y filtre le degré (CE, CAA, TA, TC).
+Certaines décisions JADE anciennes ont une date inconnue (`date` vide)."""
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 
@@ -253,7 +255,7 @@ def _legi_tools(mcp, store):
         return envelope([asdict(h) for h in call(store.search_texts, query, nature, state, date, limit, offset)])
 
 def _decision_tools(mcp, stores):
-    """Tools common to the fonds of decisions (CONSTIT, CASS…), `stores` by key: the fonds is a parameter."""
+    """Tools common to the fonds of decisions (CONSTIT, CASS, JADE), `stores` by key: the fonds is a parameter."""
     names = ", ".join(s.corpus.fonds for s in stores.values())
     Fonds = Annotated[str, Field(description=f"Fonds de décisions : {names}.")]
     Nature = Annotated[str | None, Field(description=NATURE_HELP)]
@@ -277,10 +279,12 @@ def _decision_tools(mcp, stores):
     @tool(annotations=READ_ONLY)
     def get_decision(
         fonds: Fonds,
-        decision_id: Annotated[str, Field(description="Identifiant DILA de la décision (CONSTEXT…, JURITEXT…).")],
+        decision_id: Annotated[str, Field(description="Identifiant DILA de la décision (CONSTEXT…, JURITEXT…,"
+                                                      " CETATEXT…).")],
     ) -> Envelope[Decision]:
         """Texte et métadonnées d'une décision : numéro, nature, date, solution, ECLI ;
-        CONSTIT : loi contrôlée ; CASS : formation, pourvois, sommaire, Bulletin, suites procédurales."""
+        CONSTIT : loi contrôlée ; CASS : formation, pourvois, sommaire, Bulletin, suites procédurales ;
+        JADE : juridiction, degré, formation, requêtes, sommaire, Recueil Lebon, type de recours."""
         store = store_of(fonds)
         decision = store.decision(decision_id)
         if decision is None:
@@ -291,7 +295,8 @@ def _decision_tools(mcp, stores):
     def find_decisions(
         fonds: Fonds,
         number: Annotated[str, Field(description="CONSTIT : numéro, nature facultative (« 2010-1 », « 2010-1 QPC »,"
-                                                 " « 71-44 DC »). CASS : pourvoi (« 07-21.881 »), ECLI ou registre.")],
+                                                 " « 71-44 DC »). CASS : pourvoi (« 07-21.881 »), ECLI ou registre."
+                                                 " JADE : n° de requête (« 519471 », « 26NT02677 ») ou ECLI.")],
         nature: Nature = None,
     ) -> Envelope[list[DecisionHit]]:
         """Décisions portant un numéro, les plus récentes d'abord (sans leur texte). Il peut y en avoir plusieurs."""

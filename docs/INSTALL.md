@@ -66,7 +66,7 @@ Le script produit `dist/legiclone-<version>/` :
 docker compose --profile connected run --rm sync
 ```
 
-`sync` télécharge dans `data/tarballs/` les archives LEGI, CONSTIT et CASS manquantes, puis crée `data/bundles/legiclone-bundle-AAAAMMJJ/`,
+`sync` télécharge dans `data/tarballs/` les archives LEGI, CONSTIT, CASS et JADE manquantes, puis crée `data/bundles/legiclone-bundle-AAAAMMJJ/`,
 nommé d'après la date du delta le plus récent, tous fonds confondus.
 Le bundle est **toujours complet** : pour chaque fonds, la dernière archive globale et tous les deltas qui la suivent.
 Pour limiter le bundle à certains fonds, ajoute `--fonds legi` (liste séparée par des virgules ; par défaut, tous les fonds).
@@ -74,7 +74,7 @@ Le contenu du bundle :
 - `MANIFEST.json` ;
 - `SHA256SUMS` ;
 - `SHA256SUMS.sig` ;
-- un répertoire par fonds (`legi/`, `constit/`, `cass/`), avec les archives DILA non modifiées.
+- un répertoire par fonds (`legi/`, `constit/`, `cass/`, `jade/`), avec les archives DILA non modifiées.
 
 Pour refaire un bundle sans rien télécharger, ajoute `--no-download --key /keys/legiclone_sign`.
 

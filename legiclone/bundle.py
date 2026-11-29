@@ -7,6 +7,7 @@ Layout::
       legi/      <global archive>  <deltas…>
       constit/   <global archive>  <deltas…>
       cass/      <global archive>  <deltas…>
+      jade/      <global archive>  <deltas…>
 
 One directory per fonds, each with the most recent global archive and the deltas after it.
 The archives are the DILA files, unmodified. `SHA256SUMS` lists every other file of the bundle and is
@@ -30,6 +31,7 @@ from pathlib import Path, PurePosixPath
 from legiclone import __version__
 from legiclone.importers import cass as _cass
 from legiclone.importers import constit as _constit
+from legiclone.importers import jade as _jade
 from legiclone.importers.legi import LegiImportError, import_legi
 
 BUNDLE_FORMAT = 1
@@ -78,6 +80,14 @@ FONDS_SPECS = {
         re.compile(r"CASS_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE),
         lambda db, d, fts, quiet: _cass.import_cass(db, d, fts),
         _cass.CassImportError,
+    ),
+    # Same archive names as `legiclone.importers.jade.find_archives`.
+    "jade": FondsSpec(
+        "JADE",
+        re.compile(r"(?:.+_)?jade_global_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE),
+        re.compile(r"JADE_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE),
+        lambda db, d, fts, quiet: _jade.import_jade(db, d, fts),
+        _jade.JadeImportError,
     ),
 }
 ALL_FONDS = tuple(FONDS_SPECS)

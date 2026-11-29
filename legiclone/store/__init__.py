@@ -31,12 +31,13 @@ class NoCorpus(Exception):
 def _store_classes():
     from legiclone.store.cass import CassStore
     from legiclone.store.constit import ConstitStore
+    from legiclone.store.jade import JadeStore
     from legiclone.store.legi import LegiStore
 
-    return {"legi": LegiStore, "constit": ConstitStore, "cass": CassStore}
+    return {"legi": LegiStore, "constit": ConstitStore, "cass": CassStore, "jade": JadeStore}
 
 
-FONDS = ("legi", "constit", "cass")  # known fonds keys, in display order
+FONDS = ("legi", "constit", "cass", "jade")  # known fonds keys, in display order
 
 
 class Library:

@@ -9,9 +9,9 @@
   <dt>Identifiant</dt><dd>{{ id(d.id) }}</dd>
   <dt>Juridiction</dt><dd>{{ d.court or "—" }}</dd>
   {% if d.formation %}<dt>Formation</dt><dd>{{ d.formation }}</dd>{% endif %}
-  <dt>Date de la décision</dt><dd>{{ d.date }}</dd>
+  <dt>Date de la décision</dt><dd>{{ d.date or "date inconnue" }}</dd>
   {% if d.nature %}<dt>Nature</dt><dd>{{ d.nature }}{% if d.nature_label and d.nature_label != d.nature %} ({{ d.nature_label }}){% endif %}</dd>{% endif %}
-  {% if d.case_numbers %}<dt>Pourvoi{% if d.case_numbers|length > 1 %}s{% endif %}</dt><dd>{{ d.case_numbers|join(", ") }}</dd>{% endif %}
+  {% if d.case_numbers %}<dt>{{ case_label|capitalize }}{% if d.case_numbers|length > 1 %}s{% endif %}</dt><dd>{{ d.case_numbers|join(", ") }}</dd>{% endif %}
   {% if titled and d.number %}<dt>Numéro</dt><dd>{{ d.number }}</dd>{% endif %}
   {% if d.solution %}<dt>Solution</dt><dd>{{ d.solution }}</dd>{% endif %}
   {% if d.ecli %}<dt>ECLI</dt><dd>{{ id(d.ecli) }}</dd>{% endif %}
@@ -19,10 +19,13 @@
   {% if d.law_number %}<dt>Loi contrôlée</dt><dd>n° {{ d.law_number }}{% if d.law_date %} du {{ d.law_date }}{% endif %}</dd>{% endif %}
   {% if d.journal_ref %}<dt>Publication</dt><dd>{{ d.journal_ref }}</dd>{% endif %}
   {% if d.bulletin %}<dt>Bulletin</dt><dd>{{ d.bulletin }}</dd>{% endif %}
+  {% if d.published is not none %}<dt>Recueil Lebon</dt><dd>{% if d.published %}Publiée{% else %}Inédite{% endif %}{% if d.recueil %} (catégorie {{ d.recueil }}){% endif %}</dd>{% endif %}
+  {% if d.appeal_type %}<dt>Type de recours</dt><dd>{{ d.appeal_type }}</dd>{% endif %}
   {% if d.appealed_court or d.appealed_date %}<dt>Décision attaquée</dt><dd>{{ d.appealed_court or "" }}{% if d.appealed_date %}, {{ d.appealed_date }}{% endif %}</dd>{% endif %}
   {% if d.president %}<dt>Président</dt><dd>{{ d.president }}</dd>{% endif %}
   {% if d.rapporteur %}<dt>Rapporteur</dt><dd>{{ d.rapporteur }}</dd>{% endif %}
   {% if d.advocate_general %}<dt>Avocat général</dt><dd>{{ d.advocate_general }}</dd>{% endif %}
+  {% if d.public_rapporteur %}<dt>Rapporteur public</dt><dd>{{ d.public_rapporteur }}</dd>{% endif %}
   {% if d.lawyers %}<dt>Avocats</dt><dd>{{ d.lawyers }}</dd>{% endif %}
 </dl>
 {% if d.summary %}<h2>Sommaire</h2><div class="article-text">{{ d.summary }}</div>{% endif %}

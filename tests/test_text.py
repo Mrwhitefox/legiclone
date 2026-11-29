@@ -34,4 +34,5 @@ def test_fix_cp1252():
     assert fix_cp1252("") == ""
     assert fix_cp1252("attendu\x85 \x93c\x9cur\x94") == "attendu… “cœur”"
     assert fix_cp1252("\x81") == "\x81"  # undefined in cp1252: left as is
+    assert fix_cp1252("L.761\x8f1") == "L.761-1"  # JADE: &#143; used as a hyphen
     assert fix_cp1252("Président : é ü") == "Président : é ü"

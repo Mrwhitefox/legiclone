@@ -22,7 +22,7 @@ Voir [docs/INSTALL.md](docs/INSTALL.md). En résumé :
 
 `python -m legiclone serve` (options `--data-dir`, `--db`, `--fts`, `--host`, `--port`) sert l'API (`/api/<fonds>/…`), le serveur MCP (`/mcp`) et le site web (`/`) sur `http://127.0.0.1:8000`.
 Il ouvre chaque fonds dont la base `<fonds>.sqlite` (et l'index `<fonds>-fts.sqlite`) est présente dans le répertoire de données (ADR 0008) .
-Les pages web d'un fonds sont préfixées de même (`/legi/textes/{cid}`, `/legi/articles/{LEGIARTI…}`, `/constit/decisions/{CONSTEXT…}`, `/constit/decisions?numero=`, `/cass/decisions/{JURITEXT…}`, `/cass/decisions?numero=`) ; les anciennes URL sans préfixe redirigent (301).
+Les pages web d'un fonds sont préfixées de même (`/legi/textes/{cid}`, `/legi/articles/{LEGIARTI…}`, `/constit/decisions/{CONSTEXT…}`, `/constit/decisions?numero=`, `/cass/decisions/{JURITEXT…}`, `/cass/decisions?numero=`, `/jade/decisions/{CETATEXT…}`, `/jade/decisions?numero=`) ; les anciennes URL sans préfixe redirigent (301).
 Toute réponse d'un fonds est une enveloppe `{"fonds", "source", "corpus_date", "data"}` (ou `"error"` en cas d'erreur), avec la date du corpus **de ce fonds**.
 Hors d'un fonds (`/api/corpus`, route inconnue), chaque fonds chargé est cité avec sa source et sa date (`"data"` ou `"corpora"`).
 Le schéma OpenAPI est servi sur `/api/openapi.json`. Swagger UI et ReDoc sont désactivés, car ils chargent leurs ressources depuis un CDN.
@@ -51,6 +51,11 @@ Le schéma OpenAPI est servi sur `/api/openapi.json`. Swagger UI et ReDoc sont d
 | `GET /api/cass/decisions?numero=&nature=` | décisions par pourvoi (« 07-21.881 » ou « 07-21881 »), ECLI ou numéro de registre ; un pourvoi peut être jugé deux fois |
 | `GET /api/cass/decisions?nature=&limit=&offset=` | décisions les plus récentes, par nature (ARRET, AVIS…) |
 | `GET /api/cass/search?q=&nature=&limit=&offset=` | recherche plein texte (titre, sommaire, texte) |
+| `GET /api/jade/corpus` | corpus JADE (juridiction administrative) chargé, date, disponibilité de la recherche |
+| `GET /api/jade/decisions/{CETATEXT…}` | décision : juridiction, degré, formation, date (parfois inconnue), requêtes, solution, ECLI, Recueil Lebon, type de recours, sommaire, texte |
+| `GET /api/jade/decisions?numero=&nature=` | décisions par n° de requête (« 519471 », « 26NT02677 »), ECLI ou NUMERO brut ; une requête peut être partagée |
+| `GET /api/jade/decisions?nature=&limit=&offset=` | décisions les plus récentes, par degré (`nature` = CE, CAA, TA, TC) |
+| `GET /api/jade/search?q=&nature=&limit=&offset=` | recherche plein texte (titre, sommaire, texte) |
 
 Une décision n'a ni état ni dates de vigueur : elle porte la date de la décision (ADR 0005).
 

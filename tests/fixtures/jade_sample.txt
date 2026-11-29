@@ -1,0 +1,31 @@
+# Échantillon JADE (scripts/make_jade_fixture.py), choisi d'après --stats sur Freemium_jade_global_20261108-140000.
+# Une décision par ligne, identifiée par CETATEXT… (NUMERO peut contenir plusieurs requêtes en une chaîne).
+
+# Conseil d'État
+CETATEXT000025402136  # « CONSEIL D'ÉTAT » accentué, ECLI, 2012
+CETATEXT000007640101  # « CONSEIL D'ETAT » sans accent, 4 / 1 SSR, deux numéros (82263 82278)
+CETATEXT000007606290  # numéro « 63099 ! 58711 », annulation totale renvoi
+CETATEXT000025402186  # juge des référés
+CETATEXT000007770685  # président de la section du contentieux
+CETATEXT000018007553  # rectification d'erreur matérielle
+CETATEXT000041775176  # 8ème chambre, 2020
+CETATEXT000041423755  # décennie 2020
+CETATEXT000007605886  # décision des années 1870
+CETATEXT000008050846  # DATE_DEC dans les années 2990 (bouche-trou ?)
+
+# Cours administratives d'appel
+CETATEXT000007422412  # CAA Versailles (forme longue), publiée, entité cp1252, <br> échappé, satisfaction partielle
+CETATEXT000037549013  # « CAA DE MARSEILLE » (forme courte)
+CETATEXT000045463666  # CAA de Toulouse (créée en 2022)
+CETATEXT000027434813  # « COUR ADMINISTRATIVE D'APPEL » sans ville
+CETATEXT000007423955  # au moins un LIEN (CITATION), plein contentieux fiscal
+CETATEXT000007426994  # CONTENU vide, quatre numéros
+CETATEXT000007427181  # FORMATION vide
+CETATEXT000007441907  # numéro 01PA03752 partagé…
+CETATEXT000007443312  # … avec cette décision
+
+# Tribunal des conflits et tribunaux administratifs
+CETATEXT000007604244  # Tribunal des conflits, conflit sur renvoi juridictionnel
+CETATEXT000008210002  # TA de Lyon, sans numéro
+CETATEXT000008206564  # TA de Nantes, numéro « 91-1310 »
+CETATEXT000008206557  # TA de Nantes, deux numéros

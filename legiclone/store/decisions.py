@@ -7,7 +7,8 @@ import sqlite3
 
 from legiclone.store.legi import MAX_LIMIT
 
-NATURE_HELP = "Nature DILA : DC, QPC, AN… (CONSTIT) ; ARRET, AVIS, ORDONNANCE… (CASS)."
+NATURE_HELP = ("Nature DILA : DC, QPC, AN… (CONSTIT) ; ARRET, AVIS, ORDONNANCE… (CASS) ;"
+               " degré CE, CAA, TA, TC (JADE).")
 
 
 class DecisionStore:
@@ -16,6 +17,8 @@ class DecisionStore:
     kind = "decisions"
     titled = False  # True: web pages head a decision with its DILA title rather than its number
     number_hint = ""  # example numbers, shown in the web forms
+    nature_label = "Nature"  # label of the `nature` filter in the web forms (JADE: degree)
+    case_label = "pourvoi"  # what `case_numbers` are, in the web pages
 
     read_corpus = None  # function(conn) -> CorpusInfo, raising `import_error`
     indexes = ()

@@ -192,18 +192,18 @@ class RelatedDecision:
 
 @dataclass(frozen=True)
 class Decision:
-    """A court decision (CONSTIT, CASS; later JADE): no state, no validity, a decision date (ADR 0005).
+    """A court decision (CONSTIT, CASS, JADE): no state, no validity, a decision date (ADR 0005).
 
     Empty DILA fields are `None` (or `""`, `()` for texts and lists). Texts are plain text (`legiclone.text`).
     The fields after `text` exist only in some fonds and keep their default elsewhere.
     """
 
-    id: str  # CONSTEXT…, JURITEXT…
-    court: str | None  # "Conseil constitutionnel", "Cour de cassation", "Tribunal des conflits"
-    nature: str | None  # DC, QPC, AN… (CONSTIT); ARRET, AVIS, ORDONNANCE… (CASS)
+    id: str  # CONSTEXT…, JURITEXT…, CETATEXT…
+    court: str | None  # "Conseil constitutionnel", "Cour de cassation", "Conseil d'État", "Tribunal des conflits"…
+    nature: str | None  # DC, QPC, AN… (CONSTIT); ARRET, AVIS, ORDONNANCE… (CASS); None (JADE)
     nature_label: str | None  # DILA "nature qualifiée"
     number: str | None  # as published, not unique: "61-1", "2022-5813 AN /", "93-1205 et autres"; CASS: register number
-    date: str  # decision date
+    date: str | None  # decision date; None when unknown (JADE)
     title: str | None
     solution: str | None  # "Conformité", "Cassation", "Rejet"… free text
     ecli: str | None
@@ -217,7 +217,7 @@ class Decision:
     referrals: str = ""  # plain text of the referral (saisine), "" if none
     # CASS
     formation: str | None = None  # CHAMBRE_CIVILE_1, ASSEMBLEE_PLENIERE…
-    case_numbers: tuple[str, ...] = ()  # pourvois, without dot: "07-21881"
+    case_numbers: tuple[str, ...] = ()  # CASS: pourvois, without dot ("07-21881"); JADE: application numbers
     summary: str = ""  # headnotes (titrage and abstract), in order
     bulletin: str | None = None  # publication in the Bulletin, free text
     appealed_court: str | None = None  # decision appealed, free text
@@ -229,14 +229,20 @@ class Decision:
     cited_case_law: str = ""  # "Précédents jurisprudentiels", plain text
     cited_texts: tuple[str, ...] = ()  # texts applied, free text (never resolved to LEGI)
     related: tuple[RelatedDecision, ...] = ()
+    # JADE
+    degree: str | None = None  # CE, CAA, TA, TC
+    appeal_type: str | None = None  # TYPE_REC: "Excès de pouvoir", "Plein contentieux"…, free text
+    published: bool | None = None  # published in the Recueil Lebon
+    recueil: str | None = None  # PUBLI_RECUEIL: A, B, C, C+
+    public_rapporteur: str | None = None  # COMMISSAIRE_GVT (rapporteur public)
 
 
 @dataclass(frozen=True)
 class DecisionHit:
     id: str
-    nature: str | None
-    number: str | None  # CASS: pourvois, comma-separated
-    date: str
+    nature: str | None  # JADE: degree (CE, CAA, TA, TC)
+    number: str | None  # CASS: pourvois, JADE: application numbers, comma-separated
+    date: str | None  # None when unknown (JADE)
     title: str | None
     solution: str | None
     excerpt: str  # matched terms between `**`, "" when not a full-text hit

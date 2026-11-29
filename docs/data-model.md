@@ -483,3 +483,156 @@ dans la même transaction.
 - **Dates** anciennes (dès 1858) : ne pas supposer de date minimale.
 - **`SOLUTION`** et **`FORM_DEC_ATT`** en texte libre : afficher tels quels, sans filtre par valeur.
 - **Citations** (`LIEN` de type `CITATION`) : texte libre sans identifiant, donc **aucun lien résolu vers LEGI**.
+
+# JADE — `jade.sqlite`
+
+> **Source** : DILA, fonds JADE (décisions de la juridiction administrative : Conseil d'État, cours administratives d'appel,
+> tribunaux administratifs, Tribunal des conflits ; open data Légifrance), importé par `legiclone.importers.jade` (ADR 0005).
+> Structure relevée sur les fixtures (`tests/fixtures/README.md`) et sur `make_jade_fixture.py --stats` :
+> archive globale du 2026-11-08, delta du 2026-11-28.
+> **Volumétrie** (archive globale du 2026-11-08) : 573 525 décisions, dont 61 200 publiées au Recueil Lebon.
+
+## J1. Archives et XML
+
+- **Une décision = un fichier** `jade/global/<publie|inedit>/CETA/TEXT/…/CETATEXT….xml`. Le dossier `publie` ou `inedit`
+  est **la seule source** de l'information « publiée au Recueil » (`PUBLI_RECUEIL` n'a pas d'attribut). Dans un delta,
+  le chemin est précédé de `<AAAAMMJJ-HHMMSS>/`.
+- Un fichier du delta **remplace en entier** la décision de même identifiant, tables annexes comprises.
+- **Suppressions** : aucune `liste_suppression_*.dat` observée. Format supposé identique à LEGI (*hypothèse à confirmer*),
+  testé sur un delta synthétique comme pour CONSTIT et CASS.
+- Racine `TEXTE_JURI_ADMIN`, UTF-8, sans namespace :
+
+```
+TEXTE_JURI_ADMIN
+├── META
+│   ├── META_COMMUN : ID, ANCIEN_ID, ORIGINE (= CETAT), URL, NATURE (= TEXTE)
+│   └── META_SPEC
+│       ├── META_JURI : TITRE, DATE_DEC, JURIDICTION, NUMERO, SOLUTION
+│       └── META_JURI_ADMIN : PUBLI_RECUEIL, TYPE_REC, FORMATION, RAPPORTEUR, COMMISSAIRE_GVT,
+│                             PRESIDENT, AVOCATS, DEMANDEUR, DEFENDEUR, ECLI
+├── TEXTE
+│   ├── BLOC_TEXTUEL/CONTENU   corps de la décision (HTML : <br/> seulement, souvent consécutifs ; <p> rares)
+│   ├── SOMMAIRE               SCT (@ID, @TYPE="PRINCIPAL") : titrage ; ANA (@ID) : analyse
+│   └── CITATION_JP/CONTENU    jurisprudence citée (HTML, <br/> parfois doublement échappé)
+└── LIENS/LIEN*               @typelien CITATION uniquement (texte libre, sans @id ni @cidtexte)
+```
+
+## J2. Identifiants
+
+| Champ | Exemple | Remarque |
+|---|---|---|
+| `ID` | `CETATEXT` + 12 chiffres | **seule clé unique**, = nom du fichier, seul préfixe observé |
+| `NUMERO` | CE `519471`, CAA/TA `26NT02677`, TC `00012` | n° de requête ; vide (5 301), **multiple** dans une chaîne (« 89NT00873 89NT00876 », « 63099 ! 58711 ») ou **partagé** (`01PA03752`) |
+| `ECLI` | `ECLI:FR:CECHR:AAAA:NUM.AAAAMMJJ` (`CECHR`, `CECHS`, `CEORD`, `CESSR`) | Conseil d'État seulement ; 42 182 décisions |
+| `ANCIEN_ID` | `J0XLX…`, `JG_L_…`, `J4_L_…` | hétérogène : **non stocké** |
+
+Aucun identifiant d'un autre fonds dans les citations, ni de décision attaquée (≠ CASS).
+
+## J3. Schéma proposé
+
+Schéma propre à LegiClone. Chaînes vides du XML → `NULL`, espaces de début et de fin retirés, `fix_cp1252` sur tous les champs texte.
+Ne sont pas stockés : `NATURE` (toujours `TEXTE`), `ORIGINE`, `URL`, `ANCIEN_ID`, `DEMANDEUR` et `DEFENDEUR` (toujours vides),
+les attributs de `LIEN` autres que `typelien` et `sens`.
+
+```sql
+CREATE TABLE decisions (
+    id                TEXT PRIMARY KEY,  -- ID, CETATEXT…
+    juridiction       TEXT,              -- forme normalisée (affichage), voir ci-dessous
+    juridiction_brute TEXT,              -- JURIDICTION tel que donné par la DILA
+    degre             TEXT,              -- CE, CAA, TA, TC ; NULL si la juridiction n'est pas reconnue
+    formation         TEXT,              -- FORMATION, texte libre (600 valeurs) ; NULL si vide
+    numero            TEXT,              -- NUMERO brut, NULL si vide
+    date_dec          TEXT,              -- DATE_DEC, AAAA-MM-JJ ; NULL pour le bouche-trou 2999-01-01
+    titre             TEXT,
+    solution          TEXT,              -- SOLUTION, valeur brute (souvent vide)
+    type_rec          TEXT,              -- TYPE_REC brut (« Excès de pouvoir », « Plein contentieux »…, casse variable)
+    publie            INTEGER NOT NULL,  -- 1 si le chemin contient /publie/, 0 si /inedit/
+    publi_recueil     TEXT,              -- PUBLI_RECUEIL : A, B, C, C+ ; NULL si vide
+    ecli              TEXT,
+    president         TEXT,
+    rapporteur        TEXT,
+    commissaire_gvt   TEXT,              -- COMMISSAIRE_GVT (rapporteur public)
+    avocats           TEXT,
+    contenu           TEXT,              -- BLOC_TEXTUEL/CONTENU, HTML ; NULL si vide
+    citation_jp       TEXT,              -- CITATION_JP/CONTENU, HTML (&lt;br/&gt; rétabli) ; NULL si vide
+    _archive          TEXT NOT NULL,
+    _mtime            INTEGER NOT NULL
+);
+CREATE TABLE requetes (            -- NUMERO découpé en numéros de requête
+    decision_id TEXT NOT NULL,
+    numero      TEXT NOT NULL,      -- jeton de NUMERO (séparateurs : espaces, !, virgule, point-virgule), s'il contient un chiffre
+    PRIMARY KEY (decision_id, numero)
+);
+CREATE TABLE sommaires (           -- SOMMAIRE, dans l'ordre du XML (même forme que CASS)
+    decision_id TEXT NOT NULL,
+    rang        INTEGER NOT NULL,
+    balise      TEXT NOT NULL,      -- SCT (titrage) ou ANA (analyse)
+    type        TEXT,               -- SCT/@TYPE
+    sid         TEXT,               -- @ID
+    texte       TEXT NOT NULL,
+    PRIMARY KEY (decision_id, rang)
+);
+CREATE TABLE liens (               -- LIENS/LIEN, dans l'ordre du XML (même forme que CASS)
+    decision_id TEXT NOT NULL,
+    rang        INTEGER NOT NULL,
+    typelien    TEXT NOT NULL,      -- CITATION (seule valeur observée)
+    cible_id    TEXT,               -- toujours NULL
+    date        TEXT,               -- toujours NULL
+    texte       TEXT,               -- citation en clair
+    PRIMARY KEY (decision_id, rang)
+);
+CREATE TABLE archives (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- meta : fonds = JADE, last_update = AAAAMMJJ-HHMMSS de la dernière archive appliquée, schema_version = 1
+```
+
+**Normalisation de la juridiction** (90 valeurs brutes, casse et accents variables) : comparaison en majuscules sans accents ;
+`CONSEIL D'ETAT` → « Conseil d'État » (`CE`) ; `COUR ADMINISTRATIVE D'APPEL DE X` ou `CAA DE X` → « Cour administrative d'appel de X » (`CAA`) ;
+`TRIBUNAL ADMINISTRATIF DE X` ou `TA DE X` → « Tribunal administratif de X » (`TA`) ; `TRIBUNAL DES CONFLITS` → « Tribunal des conflits » (`TC`).
+`X` est remis en casse de titre. Valeur non reconnue : gardée telle quelle, `degre` NULL. La valeur brute reste dans `juridiction_brute`.
+
+**Index** (ADR 0006, après chaque import, puis `ANALYZE`) :
+- `lc_decisions_date (date_dec)` ; `lc_decisions_degre_date (degre, date_dec)` ;
+  `lc_decisions_juridiction_date (juridiction, date_dec)` : listes et filtres ;
+- `lc_decisions_numero (numero)`, `lc_decisions_ecli (ecli)` : recherche par référence ;
+- `lc_requetes_numero (numero)` : recherche par n° de requête.
+- Pas d'index sur `liens.cible_id` (toujours NULL).
+
+**Plein texte** : `jade-fts.sqlite`, reconstruit en entier puis basculé par `rename` (ADR 0006) :
+
+```sql
+CREATE VIRTUAL TABLE decisions_fts USING fts5(
+    titre, sommaire, texte,             -- sommaire = SCT + ANA ; texte = contenu nettoyé (+ citation_jp)
+    id UNINDEXED, numero UNINDEXED, degre UNINDEXED, date_dec UNINDEXED, solution UNINDEXED,
+    juridiction UNINDEXED, formation UNINDEXED,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- last_update, fts_schema_version
+```
+
+**Correspondance avec le modèle commun** : `fonds = "JADE"`, `id`, `kind = "decision"`, `title = titre`, `nature = None`,
+`date = date_dec`, `corpus_date` tiré de `meta.last_update`. `Decision.date` (et `DecisionHit.date`) devra accepter `None`
+(étape 6) : une date inconnue s'affiche « date inconnue » et se trie en dernier. `number` = `numero` brut,
+`case_numbers` = requêtes ; `formation`, `summary` (SCT + ANA), `president`, `rapporteur`, `lawyers`, `cited_case_law`
+(`CITATION_JP`), `cited_texts` (textes des `CITATION`) comme CASS. Champs propres à JADE : `type_rec`, `publie`,
+`publi_recueil`, `commissaire_gvt`, `degre`. Pas de `related` (aucun lien entre décisions).
+
+## J4. Import
+
+Même déroulé que C4 et K4 (globale la plus récente, deltas dans l'ordre, table `archives`, index puis plein texte).
+Remplacer ou supprimer une décision, c'est la remplacer ou la supprimer dans `decisions`, `requetes`, `sommaires` et `liens`,
+dans la même transaction. `publie` se lit sur le chemin du fichier dans l'archive, pas dans le XML.
+
+## J5. Pièges
+
+- **Volume** : 573 525 XML (4 fois CASS) : import en flux, insertions par lots ; `CONTENU` jusqu'à 382 000 caractères.
+- **Entités cp1252** (36 604 décisions) et **`&lt;br`** échappé (27 285) : mêmes corrections que CASS (`fix_cp1252`, `<br/>` rétabli).
+  `&#143;`, sans équivalent cp1252, sert de tiret (« L.761&#143;1 ») : `fix_cp1252` le remplace par « - ».
+- **Champs vides** : `CONTENU` (12 224), `SOMMAIRE` (234 246), `SOLUTION` (483 457), `TYPE_REC` (99 138), `FORMATION` (32 790),
+  `NUMERO` (5 301). Ne pas afficher de libellé vide ; une décision sans contenu reste importée.
+- **Dates** : dès 1870 ; bouche-trou `2999-01-01` (ex. `CETATEXT000008050846`) → NULL. Le `TITRE` écrit la date
+  « du 6 décembre 2005 » ou « 27/11/2026 » : ne pas l'analyser, la date vient de `DATE_DEC`.
+- **Texte libre** : `FORMATION`, `TYPE_REC`, `SOLUTION` affichés tels quels, sans filtre par valeur ; seuls `degre`
+  et la juridiction normalisée servent de filtres.
+- **`ANA`** contient des marqueurs de classement (`z39-02-005z`) : laissés tels quels à l'import.
+- **Citations** (`LIEN` de type `CITATION`) : texte libre sans identifiant, donc **aucun lien résolu vers LEGI**.

@@ -53,3 +53,23 @@
 - **Pièges de test** : des noms de tables communs avec LEGI (`sommaires`, `liens`) font échouer `test_legi_schema_confined` :
   y autoriser les fichiers du fonds. Dans `test_bundle.py`, le nom du bundle et les dates changent avec chaque fonds
   (ici `legiclone-bundle-20261125`). Le numéro de ligne de `SHA256SUMS` est maintenant dérivé de `BUNDLE_FILES`.
+
+## JADE (5.4, 2026-11-29)
+- **Copier CASS plutôt que CONSTIT** : `make_cass_fixture.py`, `importers/cass.py` et `DecisionStore` se reprennent presque tels quels.
+  `--stats` générique (racine XML, juridiction, formation, entités cp1252…, 30 valeurs max par décompte) : à garder pour les fonds suivants.
+- **Information dans le chemin** : la publication au Recueil se lit dans le dossier de l'archive (`jade/global/{publie,inedit}/…`),
+  `PUBLI_RECUEIL` ne suffit pas (une inédite a souvent `C`). Regarder les chemins avec `--stats`, pas seulement le XML.
+- **Date bouche-trou** : `DATE_DEC` peut valoir `2999-01-01` → stockée NULL. `Decision.date` est donc optionnelle
+  (« date inconnue », triée en dernier). Les dates anciennes (1870) sont réelles.
+- **Valeurs libres** : 90 libellés de juridiction pour une même réalité (« CONSEIL D'ETAT »/« D'ÉTAT », « CAA DE X »…)
+  → `juridiction` normalisée + `juridiction_brute` + `degre` (CE/CAA/TA/TC). FORMATION (600) et TYPE_REC (238) restent bruts.
+  Fonctions de normalisation publiques et testées en paramétrique sur toutes les valeurs de la fixture.
+- **Numéro multiple dans une chaîne** : `NUMERO` peut contenir plusieurs requêtes (« 89NT00873 89NT00876 », « 63099 ! 58711 »)
+  → table `requetes` (numéro découpé), comme `affaires` pour CASS. Recherche : ECLI, requête normalisée, puis NUMERO brut.
+- **Filtre générique `nature`** : JADE n'a pas de nature ; le filtre porte sur le degré, avec un libellé propre au fonds
+  (`nature_label`, `case_label` de `DecisionStore`) pour le web.
+- **cp1252** : `&#143;` (octet non défini en cp1252) sert de tiret → `fix_cp1252` le remplace par « - » (tous fonds).
+  Pour tester l'absence de caractères U+0080–U+009F, utiliser une regex Python : le `GLOB` de SQLite donne des faux positifs.
+- **Delta sans recouvrement ni suppression** dans la fixture : mise à jour et suppression testées sur des archives construites dans le test.
+- **Pièges de test** : bundle des fixtures renommé `legiclone-bundle-20261128` ; penser à `_serve` (exception d'import du fonds)
+  en plus de `_sync` à l'étape 7, et à `docs/INSTALL.md` et l'ADR 0007.

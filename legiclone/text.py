@@ -60,7 +60,8 @@ def fix_cp1252(value):
     """Replace C1 control characters (U+0080–U+009F) by the cp1252 character of the same byte.
 
     Some DILA files encode cp1252 punctuation as numeric entities (`&#133;` for "…", `&#156;` for "œ"),
-    which XML reads as control characters. Bytes undefined in cp1252 are left as they are. None stays None.
+    which XML reads as control characters. `&#143;` (undefined in cp1252) stands for a hyphen in JADE
+    ("L.761&#143;1"). The other undefined bytes are left as they are. None stays None.
     """
     if not value:
         return value
@@ -68,6 +69,8 @@ def fix_cp1252(value):
 
 
 def _cp1252_char(match):
+    if match.group(0) == "\x8f":
+        return "-"
     try:
         return bytes([ord(match.group(0))]).decode("cp1252")
     except UnicodeDecodeError:

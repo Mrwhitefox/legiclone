@@ -3,7 +3,7 @@
 No CDN, no remote font, no JavaScript: the CSS and the Marianne fonts ship with the package (`static/`) and every page is
 served with a `Content-Security-Policy` restricted to the site itself. Every page quotes the DILA
 source and the corpus date (footer), and every result its DILA identifier: with its state and validity dates
-for a versioned text (LEGI), with its decision date for a decision (CONSTIT).
+for a versioned text (LEGI), with its decision date for a decision (CONSTIT, CASS, JADE).
 """
 
 from pathlib import Path
@@ -79,6 +79,8 @@ def render(request, name, status=200, store=None, page_fonds=None, **context):
          "base": f"/{store.corpus.key}" if store else "",
          "search_available": store.search_available if store else False,
          "titled": getattr(store, "titled", False),
+         "nature_label": getattr(store, "nature_label", "Nature"),
+         "case_label": getattr(store, "case_label", "pourvoi"),
          "search_choices": _search_choices(request), **context},
         status_code=status,
     )

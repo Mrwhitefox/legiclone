@@ -28,6 +28,10 @@ def main(argv=None):
     cass.add_argument("--db", default=f"{data}/cass.sqlite")
     cass.add_argument("--tarballs", default=f"{data}/tarballs")
     cass.add_argument("--fts", default=f"{data}/cass-fts.sqlite")
+    jade = imp_sub.add_parser("jade", help="importer le fonds JADE depuis un répertoire d'archives, sans vérification")
+    jade.add_argument("--db", default=f"{data}/jade.sqlite")
+    jade.add_argument("--tarballs", default=f"{data}/tarballs")
+    jade.add_argument("--fts", default=f"{data}/jade-fts.sqlite")
     bundle = imp_sub.add_parser("bundle", help="vérifier un bundle signé puis l'importer (côté airgappé)")
     bundle.add_argument("bundle", help="répertoire du bundle (legiclone-bundle-AAAAMMJJ)")
     signers = os.environ.get("LEGICLONE_ALLOWED_SIGNERS")
@@ -63,6 +67,8 @@ def main(argv=None):
         return _import_constit(args)
     if args.source == "cass":
         return _import_cass(args)
+    if args.source == "jade":
+        return _import_jade(args)
 
     start = time.monotonic()
     try:
@@ -103,6 +109,20 @@ def _import_cass(args):
     return 0
 
 
+def _import_jade(args):
+    from legiclone.importers.jade import JadeImportError, import_jade
+
+    start = time.monotonic()
+    try:
+        corpus = import_jade(args.db, args.tarballs, args.fts)
+    except JadeImportError as e:
+        print(f"Échec de l'import : {e}", file=sys.stderr)
+        return 1
+    print(f"Import JADE terminé : corpus du {corpus.corpus_date} ({corpus.last_update}), "
+          f"{time.monotonic() - start:.0f} s.")
+    return 0
+
+
 def _fonds_list(value):
     from legiclone.bundle import ALL_FONDS
 
@@ -116,9 +136,10 @@ def _sync(args):
     from legiclone.bundle import ALL_FONDS, IMPORT_ERRORS, BundleError, build_bundle
     from legiclone.importers.cass import download_cass
     from legiclone.importers.constit import download_constit
+    from legiclone.importers.jade import download_jade
     from legiclone.importers.legi import download_legi
 
-    downloads = {"legi": download_legi, "constit": download_constit, "cass": download_cass}
+    downloads = {"legi": download_legi, "constit": download_constit, "cass": download_cass, "jade": download_jade}
     fonds = args.fonds or ALL_FONDS
     try:
         if not args.no_download:
@@ -157,6 +178,7 @@ def _serve(args):
     from legiclone.api import create_app
     from legiclone.importers.cass import CassImportError
     from legiclone.importers.constit import ConstitImportError
+    from legiclone.importers.jade import JadeImportError
     from legiclone.store import Library, NoCorpus
 
     overrides = {}
@@ -169,7 +191,7 @@ def _serve(args):
     except NoCorpus as e:
         print(f"Aucun corpus à servir : {e}", file=sys.stderr)
         return 1
-    except (LegiImportError, ConstitImportError, CassImportError, sqlite3.Error) as e:
+    except (LegiImportError, ConstitImportError, CassImportError, JadeImportError, sqlite3.Error) as e:
         print(f"Corpus inutilisable ({args.data_dir}) : {e}", file=sys.stderr)
         return 1
     for store in library.stores():

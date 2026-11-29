@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Test de bout en bout de la procédure airgap sur les fixtures, SANS RÉSEAU (ADR 0007).
 # À lancer sur l'hôte (Docker seulement) : scripts/airgap-test.sh
-#   1. clé de signature jetable, bundle signé des fixtures LEGI, CONSTIT et CASS (sync --no-download) ;
+#   1. clé de signature jetable, bundle signé des fixtures LEGI, CONSTIT, CASS et JADE (sync --no-download) ;
 #   2. import du bundle (tous ses fonds) avec le service compose `import` (network_mode: none) ;
 #   3. un bundle altéré est refusé ;
 #   4. serve sans réseau, puis requêtes depuis le conteneur : API, page d'accueil, MCP.
@@ -75,6 +75,10 @@ cass = json.load(urllib.request.urlopen(base + '/api/cass/corpus'))
 assert cass['corpus_date'] == '2026-11-25' and cass['data']['search_available'], cass
 jd = json.load(urllib.request.urlopen(base + '/api/cass/decisions/JURITEXT000021472282'))
 assert jd['data']['id'] == 'JURITEXT000021472282', jd
+jade = json.load(urllib.request.urlopen(base + '/api/jade/corpus'))
+assert jade['corpus_date'] == '2026-11-28' and jade['data']['search_available'], jade
+ce = json.load(urllib.request.urlopen(base + '/api/jade/decisions/CETATEXT000025402136'))
+assert ce['data']['id'] == 'CETATEXT000025402136', ce
 assert b'LegiClone' in urllib.request.urlopen(base + '/').read()
 req = urllib.request.Request(base + '/mcp', method='POST',
     data=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}).encode(),
@@ -82,7 +86,7 @@ req = urllib.request.Request(base + '/mcp', method='POST',
 tools = json.load(urllib.request.urlopen(req))['result']['tools']
 assert any(t['name'] == 'get_article_at' for t in tools), tools
 assert any(t['name'] == 'get_decision' for t in tools), tools
-print('API, web et MCP : OK (LEGI du', corpus['corpus_date'] + ', CONSTIT du', constit['corpus_date'] + ', CASS du', cass['corpus_date'] + ')')
+print('API, web et MCP : OK (LEGI du', corpus['corpus_date'] + ', CONSTIT du', constit['corpus_date'] + ', CASS du', cass['corpus_date'] + ', JADE du', jade['corpus_date'] + ')')
 "
 
 step "Succès : procédure airgap validée sans réseau"

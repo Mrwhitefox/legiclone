@@ -49,15 +49,15 @@
 {% endfor %}
 {%- endmacro %}
 
-{# Heading of a decision or hit: its DILA title in a "titled" fonds (CASS), else number, nature and date. #}
+{# Heading of a decision or hit: its DILA title in a "titled" fonds (CASS, JADE), else number, nature and date. #}
 {% macro decision_heading(d) -%}
-{% if titled and d.title %}{{ d.title }}{% else %}Décision{% if d.number %} n° {{ d.number }}{% endif %}{% if d.nature %} {{ d.nature }}{% endif %} du {{ d.date }}{% endif %}
+{% if titled and d.title %}{{ d.title }}{% else %}Décision{% if d.number %} n° {{ d.number }}{% endif %}{% if d.nature %} {{ d.nature }}{% endif %}{% if d.date %} du {{ d.date }}{% else %}, date inconnue{% endif %}{% endif %}
 {%- endmacro %}
 
 {# A decision in a list: heading, identifier, solution; no state, no validity (ADR 0005). #}
 {% macro decision_hit(h, key) -%}
 <a href="/{{ key }}/decisions/{{ h.id|path }}">{{ decision_heading(h) }}</a>
-<div class="meta">{{ id(h.id) }}{% if titled and h.number %} — pourvoi {{ h.number }}{% endif %}{% if h.solution %} — {{ h.solution }}{% endif %}</div>
+<div class="meta">{{ id(h.id) }}{% if titled and h.number %} — {{ case_label }} {{ h.number }}{% endif %}{% if h.solution %} — {{ h.solution }}{% endif %}</div>
 {% if h.title and not titled %}<p>{{ h.title }}</p>{% endif %}
 {% if h.excerpt %}<p class="excerpt">{{ h.excerpt|excerpt }}</p>{% endif %}
 {%- endmacro %}
