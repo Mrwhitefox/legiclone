@@ -218,8 +218,8 @@ def test_errors_are_html(client):
 def test_home_lists_corpora(client):
     html = page(client, "/")
     assert '<h2><a href="/legi/codes">Codes et lois (LEGI)</a></h2>' in html
-    assert "Corpus du 2026-11-16 · 10 textes" in html and '<ul class="latest">' in html
-    assert html.count('<li><a href="/legi/textes/') >= 3
+    assert "Corpus du 2026-11-16 · 10 textes" in html
+    assert '<ul class="latest">' not in html
 
 
 def test_document_pages_have_meta_and_copy(client):

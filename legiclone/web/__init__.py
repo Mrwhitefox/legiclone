@@ -455,13 +455,12 @@ def _search_sources(request):
 
 
 def _tile(store):
-    """What the home page shows of a fonds: name, link, number of documents, latest documents."""
+    """What the home page shows of a fonds: name, link, number of documents."""
     key = store.corpus.key
     href = {"texts": "/legi/codes", "published": "/jorf"}.get(store.kind, f"/{key}/decisions")
     link = {"texts": "Tous les codes", "published": "Textes et numéros du JO"}.get(store.kind,
                                                                                  "Toutes les décisions")
-    return {"store": store, "name": FONDS_NAMES.get(key, store.corpus.fonds), "href": href, "link": link,
-            "latest": store.latest(3)}
+    return {"store": store, "name": FONDS_NAMES.get(key, store.corpus.fonds), "href": href, "link": link}
 
 
 def _fragment(request, kind, hits, next_url, **context):

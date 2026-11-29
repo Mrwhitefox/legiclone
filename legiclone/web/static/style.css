@@ -82,8 +82,6 @@ details.options[open] > summary { margin-bottom: .5rem; }
 .tile h2, .tile h3 { margin: 0; font-size: 1.1rem; }
 .tile h2 a, .tile h3 a { color: var(--fg); text-decoration: none; }
 .tile-meta { color: var(--muted); font-size: .85rem; margin: 0; }
-.tile .latest { list-style: none; margin: .25rem 0; padding: 0; font-size: .875rem; }
-.tile .latest li { padding: .15rem 0; border-top: 1px solid var(--line-soft); }
 .tile > :last-child { margin-top: auto; }
 .tile > a:last-child { font-size: .9rem; font-weight: 500; }
 .badge { display: inline-block; padding: .05rem .5rem; font-size: .75rem; font-weight: 600; line-height: 1.5; border-radius: 1rem; background: var(--card); color: var(--muted); border: 1px solid var(--line); vertical-align: middle; }

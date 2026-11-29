@@ -84,7 +84,7 @@ def test_search(store):
     assert filtered and {h.nature for h in filtered} == {"QPC"}  # accents ignored, nature filter
 
 
-def test_search_count_document_count_latest(store):
+def test_search_count_document_count(store):
     assert store.search_count("liberte association") == len(store.search("liberte association", limit=100)) == 2
     assert store.search_count("liberte association", nature="QPC") == len(
         store.search("liberte association", nature="QPC", limit=100))
@@ -92,7 +92,6 @@ def test_search_count_document_count_latest(store):
     with pytest.raises(ValueError):
         store.search_count('""')
     assert store.document_count() == 21 and store.document_label == "décisions"
-    assert store.latest() == store.recent(limit=3)
 
 
 def test_search_unavailable(constit_import):
@@ -237,7 +236,7 @@ def test_web_home(client):
     assert '<a href="/constit/decisions">Conseil constitutionnel (CONSTIT)</a>' in html
     assert "Corpus du 2026-11-23 · 21 décisions" in html
     assert SOURCE in html and LEGI_SOURCE in html
-    assert html.count('<li><a href="/constit/decisions/CONSTEXT') == 3  # latest decisions
+    assert '<ul class="latest">' not in html
 
 
 def test_web_constit_alone(make_full_app):

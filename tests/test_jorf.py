@@ -151,10 +151,8 @@ def test_search_counts(store):
         store.search_texts_count(" ")
 
 
-def test_document_count_and_latest(store):
+def test_document_count(store):
     assert store.document_count() == 58 and store.document_label == "textes"
-    assert store.latest() == store.find_texts(limit=3)
-    assert len(store.latest(5)) == 5
 
 
 def test_search_unavailable(jorf_import):
@@ -310,7 +308,7 @@ def test_web_search_and_site_home(client):
     assert f"/jorf/articles/{ARCOM_ANNEXE_ART}" in html and 'type="date"' not in html
     html = client.get("/").text
     assert '<a href="/jorf">Journal officiel (JORF)</a>' in html and "Corpus du 2026-11-29" in html
-    assert "Textes et numéros du JO →" in html and html.count('<li><a href="/jorf/textes/JORFTEXT') == 3  # latest
+    assert "Textes et numéros du JO →" in html and '<ul class="latest">' not in html
     html = page(client, "/recherche", q="radio temporaire")
     assert 'type=jorf-articles"' in html and f"/jorf/textes/{ARCOM}" in html
 

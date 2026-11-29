@@ -294,13 +294,8 @@ def test_search_counts(legi_store):
         legi_store.search_texts_count('  "" ')
 
 
-def test_document_count_and_latest(legi_store):
+def test_document_count(legi_store):
     assert legi_store.document_count() == 10 and legi_store.document_label == "textes"
-    latest = legi_store.latest(3)
-    assert [h.title for h in latest] == ["Décret n° 2026-1047 du 14 novembre 2026",
-                                         "Décret n° 2023-588 du 11 juillet 2023", "Loi n° 96-542 du 19 juin 1996"]
-    assert latest[0].cid == "JORFTEXT000055088405" and latest[2].state == "ABROGE"
-    assert legi_store.latest(1) == latest[:1]
 
 
 def test_search_without_index(legi_import):

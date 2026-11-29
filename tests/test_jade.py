@@ -103,7 +103,7 @@ def test_search(store):
     assert store.search("permis de construire", "TC") == []
 
 
-def test_search_count_document_count_latest(store):
+def test_search_count_document_count(store):
     assert store.search_count("permis de construire", "caa") == len(
         store.search("permis de construire", "CAA", limit=100)) == 8  # degree, case ignored
     assert store.search_count("permis de construire", "TC") == 0
@@ -111,7 +111,6 @@ def test_search_count_document_count_latest(store):
     with pytest.raises(ValueError):
         store.search_count("")
     assert store.document_count() == 87 and store.document_label == "décisions"
-    assert store.latest(2) == store.recent(limit=2)
 
 
 def test_search_unavailable(jade_import):

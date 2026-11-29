@@ -76,7 +76,7 @@ page `/legi/codes`, aide MCP `/aide/mcp`, style inspiré du DSFR, JavaScript loc
 - Chaque PR : linter + tests.
 - Chaque version : images Docker publiées + archive `docker save` jointe à la release.
 - Chaque nuit : import du dernier delta DILA pour détecter un changement de format.
-- Publication du dépôt public (choix de la licence du code : EUPL-1.2 envisagée).
+- Publication du dépôt public.
 
 ## Plus tard
 Autres fonds (KALI…), recherche sémantique avec un modèle local.

@@ -91,7 +91,7 @@ class JorfStore(BaseStore):
         sql = f"SELECT {_HIT_COLS} FROM textes"
         if where:
             sql += " WHERE " + " AND ".join(where)
-        sql += " ORDER BY date_publi IS NULL, date_publi DESC, id DESC LIMIT ? OFFSET ?"
+        sql += " ORDER BY date_publi DESC, id DESC LIMIT ? OFFSET ?"  # NULL dates last (lc_textes_date_id)
         return [PublishedTextHit(*r, "") for r in self._db.execute(sql, (*args, *page(limit, offset)))]
 
     def natures(self):
@@ -238,7 +238,7 @@ class JorfStore(BaseStore):
         sql, args = f"SELECT {_JOURNAL_COLS} FROM conteneurs", []
         if date:
             sql, args = sql + " WHERE date_publi = ?", [date]
-        sql += " ORDER BY date_publi IS NULL, date_publi DESC, id DESC LIMIT ? OFFSET ?"
+        sql += " ORDER BY date_publi DESC, id DESC LIMIT ? OFFSET ?"  # NULL dates last
         return [Journal(*r) for r in self._db.execute(sql, (*args, *page(limit, offset)))]
 
     # Full-text search
@@ -274,12 +274,6 @@ class JorfStore(BaseStore):
         sql, args = self._match("SELECT 1 FROM articles_fts WHERE articles_fts MATCH ?", query,
                                 {"cid": cid or None, "nature": nature or None})
         return count_capped(self._fts, sql, args, cap)
-
-    # Summary of the corpus
-
-    def latest(self, limit=3):
-        """The texts most recently published (`find_texts` without criterion)."""
-        return self.find_texts(limit=limit)
 
     # Internals
 

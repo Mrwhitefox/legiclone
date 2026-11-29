@@ -54,7 +54,7 @@ class LegiStore:
             raise
         self._fts = None
         self._fts_error = "Index plein texte absent."
-        self._document_count, self._latest = None, {}
+        self._document_count = None
         if fts_path is not None:
             try:
                 fts = _connect_ro(fts_path)
@@ -333,26 +333,6 @@ class LegiStore:
         if self._document_count is None:
             self._document_count = self._db.execute("SELECT count(DISTINCT cid) FROM textes_versions").fetchone()[0]
         return self._document_count
-
-    def latest(self, limit=3):
-        """The texts most recently published (`date_publi`, up to the corpus date), latest first; computed once.
-
-        Each text is given by its latest version (`TextHit`), whatever its state.
-        """
-        limit = max(1, min(int(limit), MAX_LIMIT))
-        if limit not in self._latest:
-            cids = self._db.execute(
-                "SELECT cid, max(date_publi) AS d FROM textes_versions WHERE date_publi <= ? AND date_publi != ''"
-                " GROUP BY cid ORDER BY d DESC, cid DESC LIMIT ?", (self.corpus.corpus_date, limit)).fetchall()
-            hits = []
-            for cid, _ in cids:
-                row = self._db.execute(
-                    "SELECT id, cid, nature, titre, etat, date_debut, date_fin FROM textes_versions"
-                    " WHERE cid = ? ORDER BY date_debut DESC, id DESC LIMIT 1", (cid,)).fetchone()
-                id_, cid_, nature, title, etat, debut, fin = row
-                hits.append(TextHit(id_, cid_, nature, title, *self._validity(etat, debut, fin)))
-            self._latest[limit] = hits
-        return self._latest[limit]
 
     # Internals
 

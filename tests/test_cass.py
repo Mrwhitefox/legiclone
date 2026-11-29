@@ -109,7 +109,7 @@ def test_search(store):
     assert "JURITEXT000055143237" in [h.id for h in store.search("detention")]  # accents ignored
 
 
-def test_search_count_document_count_latest(store):
+def test_search_count_document_count(store):
     assert store.search_count("saisine pour avis", "AVIS") == 1
     n = store.search_count("cassation")
     assert n == len(store.search("cassation", limit=100)) and n > 3
@@ -117,7 +117,6 @@ def test_search_count_document_count_latest(store):
     with pytest.raises(ValueError):
         store.search_count("  ")
     assert store.document_count() == 44 and store.document_label == "décisions"
-    assert store.latest() == store.recent(limit=3)
 
 
 def test_search_unavailable(cass_import):

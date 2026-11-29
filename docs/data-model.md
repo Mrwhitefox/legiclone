@@ -787,7 +787,7 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 **Index** (ADR 0006, `JORF_INDEXES` de `legiclone.importers.jorf`) :
 `lc_articles_cid (cid)`, `lc_sections_cid (cid)`, `lc_sommaires_root (cid, position) WHERE parent IS NULL`,
 `lc_sommaires_parent (parent, position)`, `lc_sommaires_source (_source)`, `lc_textes_nor (nor)`, `lc_textes_nature_num (nature, num)`,
-`lc_textes_date (date_publi)`, `lc_conteneurs_date (date_publi)`, `lc_conteneurs_sommaires (conteneur, position)`,
+`lc_textes_date_id (date_publi, id)`, `lc_conteneurs_date (date_publi)`, `lc_conteneurs_sommaires (conteneur, position)`,
 `lc_conteneurs_texte (texte_id)`, `lc_versions_jorf (jorf_id)`, `lc_versions_legi (legi_id)`, `lc_liens_src (src_id)`.
 Les quatre index des clés de lignes dépendantes (`lc_sommaires_source`, `lc_conteneurs_sommaires`, `lc_versions_jorf`, `lc_liens_src`)
 sont créés **avec le schéma** : chaque fichier de l'archive globale supprime ses lignes dépendantes, et sans index chaque suppression

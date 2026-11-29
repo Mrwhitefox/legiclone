@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import id, search_bar, code_item, decision_heading %}
+{% from "_macros.html" import id, search_bar, code_item %}
 {% block title %}Accueil{% endblock %}
 {% block main %}
 <h1>Rechercher dans le droit français</h1>
@@ -11,19 +11,6 @@
     <h2><a href="{{ t.href }}">{{ t.name }}</a></h2>
     <p class="tile-meta">Corpus du {{ s.corpus.corpus_date }} · {{ s.document_count()|number }} {{ s.document_label }}</p>
     {% if not s.search_available %}<p><span class="badge badge-warn">Recherche plein texte indisponible : index absent ou périmé</span></p>{% endif %}
-    {% if t.latest %}
-    <ul class="latest">
-    {% for h in t.latest %}
-      {% if s.kind == "texts" %}
-      <li><a href="/legi/textes/{{ h.cid|path }}{% if h.state != 'VIGUEUR' %}{{ qs(date=h.valid_from) }}{% endif %}">{{ h.title or h.cid }}</a> {{ id(h.cid) }}</li>
-      {% elif s.kind == "published" %}
-      <li><a href="/jorf/textes/{{ h.id|path }}">{{ h.title or h.id }}</a> {{ id(h.id) }}</li>
-      {% else %}
-      <li><a href="/{{ s.corpus.key }}/decisions/{{ h.id|path }}">{{ decision_heading(h, s.titled) }}</a> {{ id(h.id) }}</li>
-      {% endif %}
-    {% endfor %}
-    </ul>
-    {% endif %}
     <a href="{{ t.href }}">{{ t.link }} →</a>
   </li>
 {% endfor %}

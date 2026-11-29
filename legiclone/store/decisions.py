@@ -118,10 +118,6 @@ class DecisionStore(BaseStore):
         """Number of decisions `search` would find, at most `cap + 1` (beyond: "cap+")."""
         return count_capped(self._fts, *self._match_decisions("1", query, nature), cap)
 
-    def latest(self, limit=3):
-        """The most recent decisions (`recent`)."""
-        return self.recent(limit=limit)
-
 
 def page(limit, offset):
     """(limit, offset) clamped to what a request may ask."""

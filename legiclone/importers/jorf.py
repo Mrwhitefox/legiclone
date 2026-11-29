@@ -41,7 +41,7 @@ JORF_INDEXES = {
     "lc_sommaires_source": _index("lc_sommaires_source", "sommaires", "_source"),
     "lc_textes_nor": _index("lc_textes_nor", "textes", "nor"),
     "lc_textes_nature_num": _index("lc_textes_nature_num", "textes", "nature, num"),
-    "lc_textes_date": _index("lc_textes_date", "textes", "date_publi"),
+    "lc_textes_date_id": _index("lc_textes_date_id", "textes", "date_publi, id"),  # latest texts, ties by id
     "lc_conteneurs_date": _index("lc_conteneurs_date", "conteneurs", "date_publi"),
     "lc_conteneurs_sommaires": _index("lc_conteneurs_sommaires", "conteneurs_sommaires", "conteneur, position"),
     "lc_conteneurs_texte": _index("lc_conteneurs_texte", "conteneurs_sommaires", "texte_id"),
@@ -52,6 +52,7 @@ JORF_INDEXES = {
 # Indexes on the keys of the dependent rows each file replaces (`_write_object`): created with the schema,
 # otherwise every file of the global archive would scan these tables.
 _DELETE_INDEXES = ("lc_sommaires_source", "lc_conteneurs_sommaires", "lc_versions_jorf", "lc_liens_src")
+_OBSOLETE_INDEXES = ("lc_textes_date",)  # replaced by lc_textes_date_id
 
 _FTS_SCHEMA = """
 CREATE VIRTUAL TABLE articles_fts USING fts5(
@@ -260,7 +261,9 @@ def import_jorf(db_path, tarballs_dir, fts_path):
 
 
 def create_indexes(conn):
-    """Create the `lc_*` indexes (idempotent) and refresh the planner statistics."""
+    """Create the `lc_*` indexes (idempotent), drop the obsolete ones and refresh the planner statistics."""
+    for name in _OBSOLETE_INDEXES:
+        conn.execute(f"DROP INDEX IF EXISTS {name}")
     for sql in JORF_INDEXES.values():
         conn.execute(sql)
     conn.execute("ANALYZE")

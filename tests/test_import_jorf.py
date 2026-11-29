@@ -368,7 +368,7 @@ def test_lc_indexes_present(jorf_db):
         ("lc_sommaires_source", f"DELETE FROM sommaires WHERE _source = 'struct/{SECTIONS}'"),
         ("lc_textes_nor", "SELECT id FROM textes WHERE nor = 'RCAR2631668S'"),
         ("lc_textes_nature_num", "SELECT id FROM textes WHERE nature = 'DECISION' AND num = '2026-CF-06'"),
-        ("lc_textes_date", "SELECT id FROM textes ORDER BY date_publi DESC LIMIT 20"),
+        ("lc_textes_date_id", "SELECT id FROM textes ORDER BY date_publi DESC, id DESC LIMIT 20"),
         ("lc_conteneurs_date", "SELECT id FROM conteneurs ORDER BY date_publi DESC LIMIT 20"),
         ("lc_conteneurs_sommaires",
          f"SELECT titre FROM conteneurs_sommaires WHERE conteneur = '{JO_2023}' ORDER BY position"),
@@ -487,6 +487,22 @@ def test_missing_fts_and_indexes_rebuilt_without_new_archive(tmp_path):
     conn = sqlite3.connect(db_path)
     assert conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'lc_textes_nor'").fetchone()
     conn.close()
+
+
+def test_obsolete_date_index_replaced_without_new_archive(tmp_path):
+    d = tarballs(tmp_path, JORF_GLOBAL_ARCHIVE)
+    db_path = tmp_path / "jorf.sqlite"
+    run(db_path, d)
+    conn = sqlite3.connect(db_path)  # a base imported before lc_textes_date_id
+    conn.execute("DROP INDEX lc_textes_date_id")
+    conn.execute("CREATE INDEX lc_textes_date ON textes (date_publi)")
+    conn.commit()
+    conn.close()
+    run(db_path, d)
+    conn = sqlite3.connect(db_path)
+    names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    conn.close()
+    assert "lc_textes_date_id" in names and "lc_textes_date" not in names
 
 
 def test_double_escaped_entities_repaired(jorf_db):
