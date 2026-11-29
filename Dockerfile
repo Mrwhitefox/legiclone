@@ -30,7 +30,8 @@ FROM base AS prod
 ARG LEGICLONE_VERSION=0.1.0
 LABEL org.opencontainers.image.title="LegiClone" \
       org.opencontainers.image.version="${LEGICLONE_VERSION}" \
-      org.opencontainers.image.licenses="EUPL-1.2"
+      org.opencontainers.image.licenses="EUPL-1.2" \
+      org.opencontainers.image.source="https://github.com/Mrwhitefox/legiclone"
 COPY --from=build /opt/venv /opt/venv
 COPY legiclone /opt/legiclone/legiclone
 RUN useradd --uid 1000 --home-dir /data --no-create-home legiclone \

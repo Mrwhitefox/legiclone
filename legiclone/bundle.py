@@ -26,7 +26,7 @@ import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
 from legiclone import __version__
@@ -160,7 +160,7 @@ def build_bundle(tarballs_dir, out_dir, key_path, fonds=ALL_FONDS, now=None):
         manifest = {
             "format": BUNDLE_FORMAT,
             "legiclone_version": __version__,
-            "created_at": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
+            "created_at": (now or datetime.now(UTC)).isoformat(timespec="seconds"),
             "fonds": entries,
         }
         (tmp / MANIFEST).write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -270,7 +270,7 @@ def ssh_keygen(args, **kwargs):
     env = dict(os.environ)
     try:
         pwd.getpwuid(os.getuid())
-        return subprocess.run(["ssh-keygen", *args], env=env, capture_output=True, text=True, **kwargs)
+        return subprocess.run(["ssh-keygen", *args], env=env, capture_output=True, text=True, check=False, **kwargs)
     except KeyError:
         pass
     libs = glob.glob("/usr/lib/*/libnss_wrapper.so") + glob.glob("/usr/lib/libnss_wrapper.so")
@@ -281,7 +281,7 @@ def ssh_keygen(args, **kwargs):
         Path(d, "passwd").write_text(f"legiclone:x:{uid}:{gid}:LegiClone:{tempfile.gettempdir()}:/bin/false\n")
         Path(d, "group").write_text(f"legiclone:x:{gid}:\n")
         env.update(LD_PRELOAD=libs[0], NSS_WRAPPER_PASSWD=f"{d}/passwd", NSS_WRAPPER_GROUP=f"{d}/group")
-        return subprocess.run(["ssh-keygen", *args], env=env, capture_output=True, text=True, **kwargs)
+        return subprocess.run(["ssh-keygen", *args], env=env, capture_output=True, text=True, check=False, **kwargs)
 
 
 def _sign(sums_path, key_path):

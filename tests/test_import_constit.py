@@ -4,8 +4,8 @@ import sqlite3
 
 import libarchive
 import pytest
-
 from conftest import CONSTIT_DELTA_ARCHIVE, CONSTIT_GLOBAL_ARCHIVE, FIXTURES
+
 from legiclone.importers.constit import CONSTIT_INDEXES, ConstitImportError, import_constit
 from legiclone.text import html_to_text
 

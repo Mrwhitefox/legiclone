@@ -72,11 +72,17 @@ Fait (2026-11-29, ADR 0010) : recherche unique tous fonds (vue « Tout », ongle
 ouverture directe par identifiant (LEGIARTI…, NOR, ECLI, pourvoi…), accueil en tuiles, codes épinglés et historique locaux,
 page `/legi/codes`, aide MCP `/aide/mcp`, style inspiré du DSFR, JavaScript local en amélioration progressive.
 
-## Étape 6 — Intégration continue et publication
+## Étape 6 — Intégration continue et publication ✅
 - Chaque PR : linter + tests.
 - Chaque version : images Docker publiées + archive `docker save` jointe à la release.
 - Chaque nuit : import du dernier delta DILA pour détecter un changement de format.
 - Publication du dépôt public.
+
+Fait (2026-11-29, ADR 0011) : ruff (`pyproject.toml`), workflows `ci.yml` (ruff, pytest, `scripts/airgap-test.sh`),
+`release.yml` (tag `vX.Y.Z` : image GHCR + kit `scripts/airgap-export.sh` joint à la release),
+`nightly.yml` (`python -m legiclone.deltacheck` : dernier delta de chaque fonds importé sans réseau sur les fixtures,
+chemins XML inconnus signalés). `LICENSE` (EUPL-1.2), README (Contribuer, Licences), historique git vérifié.
+Reste à faire à la main : passer le dépôt et le paquet GHCR en public, protéger `main`, créer le premier tag.
 
 ## Plus tard
 Autres fonds (KALI…), recherche sémantique avec un modèle local.

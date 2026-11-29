@@ -4,8 +4,8 @@ import sqlite3
 
 import libarchive
 import pytest
-
 from conftest import CASS_DELTA_ARCHIVE, CASS_GLOBAL_ARCHIVE, FIXTURES
+
 from legiclone.importers.cass import CASS_INDEXES, CassImportError, import_cass
 
 CIV1 = "JURITEXT000020576274"  # 1re chambre civile, 07-21881

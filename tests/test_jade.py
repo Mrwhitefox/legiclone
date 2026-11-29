@@ -2,11 +2,11 @@
 
 import pytest
 from fastapi.testclient import TestClient
+from test_constit import REMOTE
+from test_mcp import session
 
 from legiclone.store import Library
 from legiclone.store.jade import JadeStore, normalize_application_number
-from test_constit import REMOTE
-from test_mcp import session
 
 SOURCE = "DILA, fonds JADE (open data Légifrance), corpus du 2026-11-28"
 WEB_SOURCE = "DILA, fonds JADE (open data Légifrance), corpus du 28/11/2026"  # dates JJ/MM/AAAA on web pages

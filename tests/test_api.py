@@ -1,7 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
 
-
 CODE_CIVIL = "LEGITEXT000006070721"
 LOI_70_1208 = "JORFTEXT000000874448"
 LOI_70_1208_V = "LEGITEXT000006068346"

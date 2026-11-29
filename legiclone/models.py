@@ -106,8 +106,8 @@ class TocEntry:
 class TocNode:
     """A table of contents entry with its sub-entries (empty for articles)."""
 
-    entry: "TocEntry | PublishedTocEntry"
-    children: tuple["TocNode", ...]
+    entry: TocEntry | PublishedTocEntry
+    children: tuple[TocNode, ...]
 
 
 @dataclass(frozen=True)

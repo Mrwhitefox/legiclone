@@ -8,7 +8,7 @@ import os
 import sqlite3
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from legiclone.models import CorpusInfo
 from legiclone.text import html_to_text
@@ -56,7 +56,7 @@ class LegiImportError(Exception):
 def run_legi_py(db_path, tarballs_dir, quiet=False):
     """Run `legi.tar2sqlite` on the archives of `tarballs_dir`, in a subprocess."""
     cmd = [sys.executable, "-m", "legi.tar2sqlite", str(db_path), str(tarballs_dir)]
-    result = subprocess.run(cmd, capture_output=quiet, text=True)
+    result = subprocess.run(cmd, capture_output=quiet, text=True, check=False)
     if result.returncode != 0:
         detail = (result.stderr or "")[-2000:] if quiet else ""
         raise LegiImportError(f"legi.py a échoué (code {result.returncode}). {detail}".strip())
@@ -70,7 +70,7 @@ def download_dila(tarballs_dir, dila_dir):
     """Download the archives of `dila_dir` (`/LEGI`, `/CONSTIT`…) missing from `tarballs_dir`, with legi.py's
     downloader (resumes `.part` files). Connected side only (`sync`). Returns the process exit code."""
     os.makedirs(tarballs_dir, exist_ok=True)
-    return subprocess.run([sys.executable, "-c", _DOWNLOAD, str(tarballs_dir), dila_dir]).returncode
+    return subprocess.run([sys.executable, "-c", _DOWNLOAD, str(tarballs_dir), dila_dir], check=False).returncode
 
 
 def download_legi(tarballs_dir):
@@ -139,7 +139,7 @@ def build_fts(db_path, fts_path, corpus):
                 ("fonds", corpus.fonds),
                 ("last_update", corpus.last_update),
                 ("fts_schema_version", str(FTS_SCHEMA_VERSION)),
-                ("built_at", datetime.now(timezone.utc).isoformat(timespec="seconds")),
+                ("built_at", datetime.now(UTC).isoformat(timespec="seconds")),
             ],
         )
         dst.execute("INSERT INTO articles_fts (articles_fts) VALUES ('optimize')")

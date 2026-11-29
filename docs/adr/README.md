@@ -14,3 +14,4 @@ Format court : contexte, décision, alternatives écartées, conséquences. Une 
 | [0008](0008-adressage-par-fonds.md) | Adressage par fonds : URL, enveloppe, découverte des bases | accepté |
 | [0009](0009-jorf-textes-publies.md) | JORF : textes publiés, sans état ni vigueur | accepté |
 | [0010](0010-interface-web.md) | Interface web : JavaScript local, recherche fédérée, préférences dans le navigateur | accepté |
+| [0011](0011-integration-continue.md) | Intégration continue, publication et contrôle nocturne des deltas | accepté |

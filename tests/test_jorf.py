@@ -5,11 +5,11 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from test_constit import REMOTE
+from test_mcp import session
 
 from legiclone.store import Library
 from legiclone.store.jorf import JorfStore
-from test_constit import REMOTE
-from test_mcp import session
 
 SOURCE = "DILA, fonds JORF (open data Légifrance), corpus du 2026-11-29"
 WEB_SOURCE = "DILA, fonds JORF (open data Légifrance), corpus du 29/11/2026"  # dates JJ/MM/AAAA on web pages

@@ -38,24 +38,24 @@ D = "'2020-01-01'"
     "index, sql",
     [
         ("lc_articles_cid_num",
-         f"SELECT id FROM articles WHERE cid = 'X' AND num = '1' AND date_debut <= {D} AND date_fin > {D}"
-         " ORDER BY date_debut DESC LIMIT 1"),
+         (f"SELECT id FROM articles WHERE cid = 'X' AND num = '1' AND date_debut <= {D} AND date_fin > {D}"
+          " ORDER BY date_debut DESC LIMIT 1")),
         ("lc_articles_section", "SELECT id FROM articles WHERE section = 'X'"),
         ("lc_sommaires_parent",
-         f"SELECT s.element FROM sommaires s LEFT JOIN sections sec ON sec.id = s.element"
-         f" WHERE s.cid = 'X' AND s.parent = 'Y' AND s.debut <= {D} AND s.fin > {D} ORDER BY s.position"),
+         (f"SELECT s.element FROM sommaires s LEFT JOIN sections sec ON sec.id = s.element"
+          f" WHERE s.cid = 'X' AND s.parent = 'Y' AND s.debut <= {D} AND s.fin > {D} ORDER BY s.position")),
         ("lc_sommaires_root",
-         f"SELECT s.element FROM sommaires s LEFT JOIN sections sec ON sec.id = s.element"
-         f" WHERE s.cid = 'X' AND s.parent IS NULL AND s._source = 'struct/X' AND s.debut <= {D} AND s.fin > {D}"
-         " ORDER BY s.position"),
+         (f"SELECT s.element FROM sommaires s LEFT JOIN sections sec ON sec.id = s.element"
+          f" WHERE s.cid = 'X' AND s.parent IS NULL AND s._source = 'struct/X' AND s.debut <= {D} AND s.fin > {D}"
+          " ORDER BY s.position")),
         ("lc_liens_dst", "SELECT src_id FROM liens WHERE dst_id = 'X' AND NOT _reversed"),
         ("lc_liens_src_reversed", "SELECT dst_id FROM liens WHERE src_id = 'X' AND _reversed"),
         ("lc_textes_versions_cid",
-         f"SELECT id FROM textes_versions WHERE cid = 'X' AND date_debut <= {D} AND date_fin > {D}"
-         " ORDER BY date_debut DESC LIMIT 1"),
+         (f"SELECT id FROM textes_versions WHERE cid = 'X' AND date_debut <= {D} AND date_fin > {D}"
+          " ORDER BY date_debut DESC LIMIT 1")),
         ("lc_sommaires_element",
-         f"SELECT s.cid FROM sommaires s LEFT JOIN sections sec ON sec.id = s.element"
-         f" WHERE s.element = 'X' AND s.debut <= {D} AND s.fin > {D} ORDER BY s.debut DESC LIMIT 1"),
+         (f"SELECT s.cid FROM sommaires s LEFT JOIN sections sec ON sec.id = s.element"
+          f" WHERE s.element = 'X' AND s.debut <= {D} AND s.fin > {D} ORDER BY s.debut DESC LIMIT 1")),
         ("lc_textes_versions_codes", "SELECT id FROM textes_versions WHERE nature = 'CODE' ORDER BY titre"),
     ],
 )

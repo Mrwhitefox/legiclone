@@ -1,0 +1,44 @@
+# Intégration continue (ADR 0011) : linter et tests dans l'image dev, comme en local,
+# puis procédure airgap complète sur les fixtures, sans réseau.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: Linter et tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Utilisateur de l'hôte pour les conteneurs
+        run: |
+          echo "UID=$(id -u)" >> "$GITHUB_ENV"
+          echo "GID=$(id -g)" >> "$GITHUB_ENV"
+      - name: Image dev
+        run: docker compose build dev
+      - name: Linter (ruff)
+        run: docker compose run --rm dev ruff check --output-format github .
+      - name: Tests
+        run: docker compose run --rm dev python -m pytest
+
+  airgap:
+    name: Procédure airgap
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test complet sans réseau (scripts/airgap-test.sh)
+        run: scripts/airgap-test.sh

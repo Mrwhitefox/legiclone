@@ -4,8 +4,8 @@ import sqlite3
 
 import libarchive
 import pytest
-
 from conftest import FIXTURES, JORF_DELTA_ARCHIVE, JORF_GLOBAL_ARCHIVE
+
 from legiclone.importers.jorf import JORF_INDEXES, JorfImportError, import_jorf
 
 SECTIONS = "JORFTEXT000048424562"  # 2 articles, then a section (Annexe) holding one article

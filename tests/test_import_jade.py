@@ -4,8 +4,8 @@ import sqlite3
 
 import libarchive
 import pytest
-
 from conftest import FIXTURES, JADE_DELTA_ARCHIVE, JADE_GLOBAL_ARCHIVE
+
 from legiclone.importers.jade import JADE_INDEXES, JadeImportError, import_jade, normalize_juridiction, split_numero
 
 CE_2012 = "CETATEXT000025402136"  # « Conseil d'État », ECLI

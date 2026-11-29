@@ -13,7 +13,7 @@ CHAPITRE_1ER = "LEGISCTA000032021488"
 LOI_70_1208 = "JORFTEXT000000874448"
 SOURCE = "DILA, fonds LEGI (open data Légifrance), corpus du 2026-11-16"
 WEB_SOURCE = "DILA, fonds LEGI (open data Légifrance), corpus du 16/11/2026"  # dates JJ/MM/AAAA on web pages
-REMOTE = re.compile(r"https?://|//[a-z0-9.-]+\.[a-z]{2,}/", re.I)
+REMOTE = re.compile(r"https?://|//[a-z0-9.-]+\.[a-z]{2,}/", re.IGNORECASE)
 
 
 @pytest.fixture(scope="module")

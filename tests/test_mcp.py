@@ -7,7 +7,6 @@ import pytest
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-
 CODE_CIVIL = "LEGITEXT000006070721"
 LOI_70_1208 = "JORFTEXT000000874448"
 LOI_70_1208_V = "LEGITEXT000006068346"
@@ -27,9 +26,11 @@ def session(make_app, fn, host="127.0.0.1:8000"):
     async def main():
         async with app.router.lifespan_context(app):
             transport = httpx2.ASGITransport(app=app)
-            async with httpx2.AsyncClient(transport=transport, base_url=f"http://{host}") as http:
-                async with Client(streamable_http_client(f"http://{host}/mcp", http_client=http)) as client:
-                    return await fn(client)
+            async with (
+                httpx2.AsyncClient(transport=transport, base_url=f"http://{host}") as http,
+                Client(streamable_http_client(f"http://{host}/mcp", http_client=http)) as client,
+            ):
+                return await fn(client)
     return asyncio.run(main())
 
 
@@ -138,7 +139,7 @@ def test_search_unavailable(make_app):
 
 def test_dns_rebinding_rejected_on_loopback(app):
     # Served on 127.0.0.1, a request with a foreign Host is refused (a web page could not reach the server).
-    with pytest.raises(Exception):
+    with pytest.raises(Exception):  # noqa: B017 (le refus remonte du client MCP sous une forme non typée)
         session(app, lambda c: c.list_tools(), host="attaquant.example")
 
 

@@ -2,12 +2,12 @@
 
 import pytest
 from fastapi.testclient import TestClient
+from test_constit import REMOTE
+from test_mcp import session
 
 from legiclone.models import RelatedDecision
 from legiclone.store import Library
 from legiclone.store.cass import CassStore, normalize_case_number
-from test_constit import REMOTE
-from test_mcp import session
 
 SOURCE = "DILA, fonds CASS (open data Légifrance), corpus du 2026-11-25"
 WEB_SOURCE = "DILA, fonds CASS (open data Légifrance), corpus du 25/11/2026"  # dates JJ/MM/AAAA on web pages

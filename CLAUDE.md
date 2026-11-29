@@ -30,6 +30,10 @@ Deux interfaces : web (humains), API REST + serveur MCP (IA). Feuille de route :
 
 ## Commandes
 - Tests : `docker compose run --rm dev python -m pytest`
+- Linter : `docker compose run --rm dev ruff check .` (configuration dans `pyproject.toml`).
+- Contrôle des derniers deltas DILA (ADR 0011, job nocturne) : `python -m legiclone.deltacheck download .deltas` (réseau :
+  `docker run --rm -v "$PWD:/app" -w /app --user "$(id -u):$(id -g)" legiclone-dev …`) puis `docker compose run --rm dev python -m legiclone.deltacheck check .deltas`.
+- CI (`.github/workflows/`) : `ci.yml` (PR : ruff, tests, airgap), `release.yml` (tag `vX.Y.Z` : GHCR + kit en release), `nightly.yml` (deltas).
 - Import LEGI complet (legi.py + index `lc_*` + plein texte) : `docker compose run --rm dev python -m legiclone import legi`
   (écrit dans `data/legi.sqlite` et `data/legi-fts.sqlite`).
 - Import CONSTIT (index et plein texte compris) : `docker compose run --rm dev python -m legiclone import constit`

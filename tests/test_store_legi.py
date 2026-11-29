@@ -312,9 +312,8 @@ def test_search_refused_on_stale_index(legi_import, tmp_path):
     shutil.copy(legi_import[1], fts_path)
     with sqlite3.connect(fts_path) as conn:
         conn.execute("UPDATE meta SET value = '20261108-140000' WHERE key = 'last_update'")
-    with LegiStore(legi_import[0], fts_path) as store:
-        with pytest.raises(SearchUnavailable, match="relancer l'import"):
-            store.search_texts("civil")
+    with LegiStore(legi_import[0], fts_path) as store, pytest.raises(SearchUnavailable, match="relancer l'import"):
+        store.search_texts("civil")
 
 
 # Isolation of legi.py's schema (ADR 0004)

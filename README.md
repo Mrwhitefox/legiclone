@@ -1,11 +1,14 @@
 # LegiClone
 
+[![CI](https://github.com/Mrwhitefox/legiclone/actions/workflows/ci.yml/badge.svg)](https://github.com/Mrwhitefox/legiclone/actions/workflows/ci.yml)
+[![Deltas DILA](https://github.com/Mrwhitefox/legiclone/actions/workflows/nightly.yml/badge.svg)](https://github.com/Mrwhitefox/legiclone/actions/workflows/nightly.yml)
+
 Miroir hors ligne des fonds open data de Légifrance (DILA), conçu pour être déployé en environnement airgappé avec Docker.
 
 - Une interface web pour consulter les textes et les décisions.
 - Une API REST et un serveur MCP pour les outils d'IA.
 
-Projet en démarrage : voir [docs/ROADMAP.md](docs/ROADMAP.md).
+Fonds disponibles : LEGI, JORF, CASS, JADE et CONSTIT. Feuille de route : [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Données
 
@@ -113,3 +116,29 @@ Chaque résultat est une enveloppe `{fonds, source, corpus_date, data}` (`corpus
 recherche indisponible) sont des résultats d'outil en erreur dont le message cite aussi la source.
 Sur `127.0.0.1`, les en-têtes `Host` et `Origin` sont vérifiés (protection contre le *DNS rebinding*).
 Sur une autre adresse (`--host 0.0.0.0` dans Docker), le contrôle d'accès relève du réseau.
+
+## Contribuer
+
+Python ne tourne que dans le conteneur `dev` (Python 3.14, dépendances figées, sans réseau) :
+
+```sh
+docker compose build dev                               # après toute modification de requirements*.txt ou du Dockerfile
+docker compose run --rm dev ruff check .               # linter
+docker compose run --rm dev python -m pytest           # tests, sur les fixtures de tests/fixtures/
+scripts/airgap-test.sh                                 # procédure airgap complète, sans réseau
+```
+
+Les décisions d'architecture sont dans [docs/adr/](docs/adr/) ; les conventions du dépôt dans [CLAUDE.md](CLAUDE.md).
+Code et identifiants en anglais ; interface, documentation et messages de commit en français.
+
+L'intégration continue ([ADR 0011](docs/adr/0011-integration-continue.md)) lance le linter, les tests et la procédure airgap
+sur chaque PR. Chaque tag `vX.Y.Z` publie l'image sur GHCR et joint le kit d'installation hors ligne à la release.
+Chaque nuit, le dernier delta de chaque fonds DILA est importé sur les fixtures pour détecter un changement de format.
+
+## Licences
+
+- Code : [EUPL-1.2](LICENSE).
+- Données : open data de la DILA, [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
+  Les archives de `tests/fixtures/` en sont des extraits.
+- Police Marianne (`legiclone/web/static/fonts/`) : typographie de la marque de l'État, à usage réservé
+  (voir [sa note](legiclone/web/static/fonts/README.md)).

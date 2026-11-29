@@ -11,7 +11,7 @@ from datetime import date as Date
 
 from legiclone.importers.legi import FTS_SCHEMA_VERSION, LEGI_INDEXES, LegiImportError, check_schema
 from legiclone.models import (
-    Article, ArticleHit, ArticleVersion, Document, Link, Section, SectionRef, TextHit, Text, TocEntry, TocNode,
+    Article, ArticleHit, ArticleVersion, Document, Link, Section, SectionRef, Text, TextHit, TocEntry, TocNode,
 )
 from legiclone.text import html_to_text
 

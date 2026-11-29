@@ -11,8 +11,8 @@ import legiclone
 from legiclone import bundle as bundle_module
 from legiclone.__main__ import main
 from legiclone.bundle import (
-    MANIFEST, NAMESPACE, SIG, SIGNER_IDENTITY, SUMS, BundleError, build_bundle, import_bundle,
-    select_archives, ssh_keygen, verify_bundle,
+    MANIFEST, NAMESPACE, SIG, SIGNER_IDENTITY, SUMS, BundleError, build_bundle, import_bundle, select_archives,
+    ssh_keygen, verify_bundle,
 )
 from legiclone.importers.constit import ConstitImportError
 from legiclone.store.cass import CassStore

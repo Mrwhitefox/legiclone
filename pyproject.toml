@@ -9,3 +9,12 @@ license = "EUPL-1.2"
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-p no:cacheprovider"
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+extend-exclude = ["data", "dist", "bundles", ".deltas"]
+
+[tool.ruff.lint]
+# Imports regroupés à la main sur 120 colonnes : le tri de ruff les éclaterait à un nom par ligne.
+ignore = ["I001"]

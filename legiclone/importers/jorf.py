@@ -15,7 +15,7 @@ import html
 import os
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import libarchive
@@ -294,7 +294,7 @@ def build_fts(db_path, fts_path, corpus):
                 ("fonds", corpus.fonds),
                 ("last_update", corpus.last_update),
                 ("fts_schema_version", str(FTS_SCHEMA_VERSION)),
-                ("built_at", datetime.now(timezone.utc).isoformat(timespec="seconds")),
+                ("built_at", datetime.now(UTC).isoformat(timespec="seconds")),
             ],
         )
         for table in ("articles_fts", "textes_fts"):
@@ -394,7 +394,7 @@ def _apply_archive(conn, date, path):
         for id_ in deleted:
             _delete_object(conn, id_)
         conn.execute("INSERT INTO archives (name, applied_at) VALUES (?, ?)",
-                     (path.name, datetime.now(timezone.utc).isoformat(timespec="seconds")))
+                     (path.name, datetime.now(UTC).isoformat(timespec="seconds")))
         conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('last_update', ?)", (date,))
 
 

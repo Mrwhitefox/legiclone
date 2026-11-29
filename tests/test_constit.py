@@ -4,10 +4,10 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
+from test_mcp import session
 
 from legiclone.store import Library
 from legiclone.store.constit import ConstitStore
-from test_mcp import session
 
 SOURCE = "DILA, fonds CONSTIT (open data Légifrance), corpus du 2026-11-23"
 WEB_SOURCE = "DILA, fonds CONSTIT (open data Légifrance), corpus du 23/11/2026"  # dates JJ/MM/AAAA on web pages
@@ -19,7 +19,7 @@ AUTR_61_1 = "CONSTEXT000017665181"
 AR16_61_1 = "CONSTEXT000017665059"
 AN_93_1205 = "CONSTEXT000017667675"
 DELTA_QPC = "CONSTEXT000055127817"  # 2026-1228 QPC, 2026-10-22
-REMOTE = re.compile(r"https?://|//[a-z0-9.-]+\.[a-z]{2,}/", re.I)
+REMOTE = re.compile(r"https?://|//[a-z0-9.-]+\.[a-z]{2,}/", re.IGNORECASE)
 
 
 # Core
@@ -142,7 +142,7 @@ def test_api_document(client):
 def test_api_decisions_by_number_and_recent(client):
     assert [h["id"] for h in get(client, "/api/constit/decisions", numero="61-1")] == [AUTR_61_1, AR16_61_1]
     recent = get(client, "/api/constit/decisions", nature="QPC", limit=2)
-    assert [h["id"] for h in recent][0] in {"CONSTEXT000055127821", "CONSTEXT000055127822"}
+    assert recent[0]["id"] in {"CONSTEXT000055127821", "CONSTEXT000055127822"}
     assert len(recent) == 2
 
 

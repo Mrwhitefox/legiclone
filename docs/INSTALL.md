@@ -60,6 +60,10 @@ Le script produit `dist/legiclone-<version>/` :
 - ce guide ;
 - `SHA256SUMS`.
 
+Le même kit est joint à chaque release GitHub (ADR 0011) : télécharger ses fichiers dans un même répertoire, puis
+vérifier `sha256sum -c SHA256SUMS`. L'image est aussi publiée sur GHCR (`ghcr.io/mrwhitefox/legiclone:<version>`) ;
+après un `docker pull`, la retaguer `legiclone:<version>`, le nom attendu par `compose.yaml`.
+
 ## 3. Bundle du corpus (côté connecté, à chaque mise à jour)
 
 ```sh

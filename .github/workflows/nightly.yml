@@ -1,0 +1,36 @@
+# Contrôle nocturne (ADR 0011) : le dernier delta de chaque fonds DILA est téléchargé (seule étape avec réseau),
+# puis importé sans réseau sur les fixtures pour détecter un changement de format (python -m legiclone.deltacheck).
+name: Deltas DILA
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deltas:
+    name: Derniers deltas DILA
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Utilisateur de l'hôte pour les conteneurs
+        run: |
+          echo "UID=$(id -u)" >> "$GITHUB_ENV"
+          echo "GID=$(id -g)" >> "$GITHUB_ENV"
+      - name: Image dev
+        run: docker compose build dev
+      - name: Téléchargement (réseau)
+        run: >
+          docker run --rm -v "$PWD:/app" -w /app --user "$UID:$GID" legiclone-dev
+          python -m legiclone.deltacheck download .deltas
+      - name: Import sur les fixtures (sans réseau)
+        run: >
+          docker compose run --rm -e GITHUB_STEP_SUMMARY=/app/.deltas/summary.md dev
+          python -m legiclone.deltacheck check .deltas
+      - name: Rapport
+        if: always()
+        run: cat .deltas/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
