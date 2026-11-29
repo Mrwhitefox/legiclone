@@ -155,3 +155,50 @@ docker compose run --rm dev python scripts/make_jade_fixture.py --stats  # déco
 
 Le script choisit la dernière archive globale et le dernier delta de `data/tarballs`, et échoue si une décision est introuvable.
 Un delta de plus de 2 Mo est réduit à ses fichiers non XML et à ses 20 premiers XML.
+
+# JORF
+
+> **Source** : DILA, fonds JORF (textes publiés au Journal officiel), [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
+> Extraits non modifiés des archives publiées par la DILA.
+
+| Fichier | Contenu |
+|---|---|
+| `jorf_global_20261108-140000.tar.gz` | Échantillon de l'archive globale `Freemium_jorf_global_20261108-140000.tar.gz` (126 fichiers, 48 Ko) : les 15 textes et 2 conteneurs listés dans `jorf_sample.txt`, avec leurs articles, sections et fichiers ELI, chemins et dates de modification d'origine |
+| `JORF_20261129-002258.tar.gz` | Delta DILA du 2026-11-29, copié en entier (59 Ko : 52 textes, 128 articles, 7 sections, 6 conteneurs, aucun fichier ELI ni liste de suppression), appliqué après l'archive globale |
+| `jorf_sample.txt` | Liste commentée de l'échantillon (identifiants `JORFTEXT…` et `JORFCONT…`) |
+
+## Contenu de l'échantillon
+
+L'archive globale compte 7,2 millions de fichiers XML, rangés **à plat** (contrairement à LEGI, les articles ne sont pas sous le dossier de leur texte) :
+`jorf/global/texte/{version,struct}/JORF/TEXT/…/JORFTEXT….xml` (1,28 million de textes, racines `TEXTE_VERSION` et `TEXTELR`),
+`article/JORF/ARTI/…` (2,87 millions, `ARTICLE`), `section_ta/JORF/SCTA/…` (197 000, `SECTION_TA`), `conteneur/JORF/CONT/…`
+(32 000 JO, racine `JO`, `JORFCONT…`) et `eli/<nature>/<date>/<NOR>/jo/…/versions.xml` (1,5 million, racine `VERSIONS` ou `ID`).
+Le texte parent d'un article ou d'une section se lit dans `CONTEXTE/TEXTE/@cid`. Dans le delta, les chemins sont préfixés par `<date>/`.
+
+- **Textes récents avec articles** : `JORFTEXT000048424521`, `JORFTEXT000048424551` (article en tableau HTML),
+  `JORFTEXT000048424562` (sections), chacun avec son `versions.xml` ELI.
+- **Natures et dates** : loi des années 1910, directive européenne (NOR et NUM), décision, avis sans article, décret sans NOR,
+  `DATE_TEXTE` = `2999-01-01` (`JORFTEXT000000879333`), `DATE_PUBLI` = `2999-01-01` (`JORFTEXT000000879112`).
+- **Liens** : vers des articles LEGI (`JORFTEXT000000879177`), `CODIFICATION` (`JORFTEXT000000877840`),
+  vers KALI (`JORFTEXT000000878230`, 79 fichiers, le plus gros texte de l'échantillon).
+- **Encodage** : entité numérique cp1252 (`JORFTEXT000000328058`), `&lt;br` échappé (`JORFTEXT000000879168`).
+- **Conteneurs** : un JO des années 2020 (`JORFCONT000048424516`, avec son ELI `eli/jo/2023/11/19/0268`)
+  et un JO dont `DATE_PUBLI` vaut `2999-01-01` (`JORFCONT000000001679`).
+- **ELI vide** : `eli/decret/2024/4/3/MENE2404306D/jo/article_d._531-5-1/versions.xml` fait 0 octet (une cinquantaine dans l'archive).
+
+Ailleurs dans le fonds : `ETAT` toujours vide (textes et articles) et dates de vigueur des articles toujours `2999-01-01`
+(le JORF publie les textes tels que parus ; l'état en vigueur relève de LEGI) ; 179 natures (ARRETE 57 %, DECRET, AVIS, DECISION…) ;
+textes depuis le XIXᵉ siècle ; 304 000 textes sans article ; jusqu'à 6 491 articles par texte (`JORFTEXT000018442415`) ;
+liens vers LEGI, KALI et CNIL ; HTML (`br`, `p`, `table`, `div`, `sup`, `font`…). Aucun des 40 deltas du 2026-11-08 au 2026-11-29
+ne contient de liste de suppression.
+
+## Régénérer l'échantillon
+
+```sh
+docker compose run --rm dev python scripts/make_jorf_fixture.py           # échantillon + dernier delta (≈ 30 min)
+docker compose run --rm dev python scripts/make_jorf_fixture.py --stats   # décompte par racine, nature, dates, liens…, balises
+docker compose run --rm dev python scripts/make_jorf_fixture.py --deltas  # fichiers non XML (listes de suppression) de chaque delta
+```
+
+Le script choisit la dernière archive globale et le dernier delta de `data/tarballs`, et échoue si un identifiant est introuvable.
+Un delta de plus de 2 Mo est réduit à ses fichiers non XML et à ses 20 premiers XML.

@@ -1,0 +1,29 @@
+# Échantillon JORF (fixture de test), un identifiant DILA par ligne.
+# Un JORFTEXT ramène le texte entier (version, structure, articles, sections) et ses fichiers ELI ;
+# un JORFCONT ne ramène que le conteneur (sommaire d'un JO). Choisi d'après `make_jorf_fixture.py --stats`
+# sur Freemium_jorf_global_20261108-140000 ; voir tests/fixtures/README.md.
+
+# Textes récents (années 2020), avec articles
+JORFTEXT000048424521  # articles (dont un sans NUM probable)
+JORFTEXT000048424551  # article avec tableau HTML (JORFARTI000048424557)
+JORFTEXT000048424562  # sections (JORFSCTA000048424567)
+
+# Natures et dates
+JORFTEXT000000879325  # LOI des années 1910
+JORFTEXT000000879161  # DIRECTIVE_EURO des années 1970, NOR et NUM renseignés
+JORFTEXT000000879128  # DECISION
+JORFTEXT000000879151  # AVIS, sans article
+JORFTEXT000000879333  # DATE_TEXTE = 2999-01-01
+JORFTEXT000000879112  # DATE_PUBLI = 2999-01-01
+JORFTEXT000000879184  # DECRET des années 1980, sans NOR
+
+# Liens et pièges d'encodage
+JORFTEXT000000879177  # LIEN vers des articles LEGI (LEGIARTI)
+JORFTEXT000000877840  # LIEN CODIFICATION
+JORFTEXT000000878230  # LIEN vers KALI (KALITEXT, KALIARTI), PEREMPTION
+JORFTEXT000000328058  # entité numérique cp1252 dans le texte
+JORFTEXT000000879168  # <br> échappé (&lt;br)
+
+# Conteneurs (JO)
+JORFCONT000048424516  # JO des années 2020
+JORFCONT000000001679  # JO avec DATE_PUBLI = 2999-01-01, 1 à 9 LIEN_TXT
