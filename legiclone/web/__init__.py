@@ -1,7 +1,8 @@
 """Web pages: server-side rendering with Jinja2 over the core (ADR 0003).
 
-No CDN, no remote font, no JavaScript: the CSS and the Marianne fonts ship with the package (`static/`) and every page is
-served with a `Content-Security-Policy` restricted to the site itself. Every page quotes the DILA
+No CDN, no remote font: the CSS, the Marianne fonts and a small script (`app.js`, progressive enhancement, ADR 0010)
+ship with the package (`static/`) and every page is served with a `Content-Security-Policy` restricted to the site
+itself. Every page works without JavaScript. Every page quotes the DILA
 source and the corpus date (footer), and every result its DILA identifier: with its state and validity dates
 for a versioned text (LEGI), with its decision date for a decision (CONSTIT, CASS, JADE).
 """
@@ -16,14 +17,34 @@ from fastapi.staticfiles import StaticFiles
 from markupsafe import Markup, escape
 from starlette.templating import Jinja2Templates
 
+from legiclone.resolve import object_href, resolve
 from legiclone.store.jorf import tree_article_ids
-from legiclone.store.legi import SearchUnavailable
+from legiclone.store.legi import SEARCH_COUNT_CAP, SearchUnavailable
 
 HERE = Path(__file__).parent
 PAGE_SIZE = 20
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 MAX_SECTION_ARTICLES = 500  # beyond this, a section page shows its tree instead of the articles' text
-CSP = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'"
+CSP = ("default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self';"
+       " form-action 'self'; base-uri 'none'")
+SYNTHESIS_SIZE = 3  # results of each source in the « Tout » view of the search
+
+# Readable name of each fonds, on the home page.
+FONDS_NAMES = {
+    "legi": "Codes et lois (LEGI)",
+    "jorf": "Journal officiel (JORF)",
+    "cass": "Cour de cassation (CASS)",
+    "jade": "Conseil d'État et juridictions administratives (JADE)",
+    "constit": "Conseil constitutionnel (CONSTIT)",
+}
+
+# Codes listed on the home page by default (when in force in the corpus), found by title.
+USUAL_CODES = (
+    "Code civil", "Code pénal", "Code de procédure civile", "Code de procédure pénale", "Code du travail",
+    "Code de commerce", "Code général des collectivités territoriales", "Code général des impôts",
+    "Code de la sécurité sociale", "Code de la santé publique", "Code de la consommation", "Code de l'urbanisme",
+    "Code de l'environnement", "Code de justice administrative",
+)
 
 STATES = {
     "VIGUEUR": "En vigueur",
@@ -50,6 +71,16 @@ def _excerpt(text):
     return Markup("".join(f"<mark>{p}</mark>" if i % 2 else p for i, p in enumerate(parts)))
 
 
+def _number(n):
+    """`n` with thin spaces between thousands (« 12 345 »)."""
+    return f"{n:,}".replace(",", "\u202f")
+
+
+def _count(n):
+    """A capped search count (`search_count`): « 1 000+ » beyond the cap."""
+    return f"{_number(SEARCH_COUNT_CAP)}+" if n > SEARCH_COUNT_CAP else _number(n)
+
+
 def _qs(**params):
     """Query string without empty parameters, `?` included (or "")."""
     params = {k: v for k, v in params.items() if v not in (None, "")}
@@ -57,7 +88,8 @@ def _qs(**params):
 
 
 templates = Jinja2Templates(directory=HERE / "templates")
-templates.env.filters.update(state=_state, excerpt=_excerpt, path=lambda s: quote(s, safe=""))
+templates.env.filters.update(state=_state, excerpt=_excerpt, path=lambda s: quote(s, safe=""), number=_number,
+                             count=_count)
 templates.env.globals.update(qs=_qs)
 
 
@@ -79,12 +111,12 @@ def render(request, name, status=200, store=None, page_fonds=None, **context):
     response = templates.TemplateResponse(
         request, name,
         {"corpora": library.corpora(), "corpus": store.corpus if store else None, "page_fonds": page_fonds,
+         "store": store, "legi_loaded": library.get("legi") is not None,
          "base": f"/{store.corpus.key}" if store else "",
          "search_available": store.search_available if store else False,
          "titled": getattr(store, "titled", False),
          "nature_label": getattr(store, "nature_label", "Nature"),
-         "case_label": getattr(store, "case_label", "pourvoi"),
-         "search_choices": _search_choices(request), **context},
+         "case_label": getattr(store, "case_label", "pourvoi"), **context},
         status_code=status,
     )
     response.headers["Content-Security-Policy"] = CSP
@@ -109,11 +141,10 @@ def _router():
         library = request.app.state.library
         store = _legi(request)
         codes = store.codes() if store else []
-        return render(request, "home.html", store=store, page_fonds=False, legi=store,
-                      decision_stores=_decision_stores(request), jorf=_jorf(request),
-                      unsearchable=[s.corpus.fonds for s in library.stores() if not s.search_available],
-                      codes_in_force=[c for c in codes if c.state == "VIGUEUR"],
-                      other_codes=[c for c in codes if c.state != "VIGUEUR"])
+        in_force = {c.title: c for c in codes if c.state == "VIGUEUR" and c.title}
+        return render(request, "home.html", store=store, page_fonds=False, body_class="home",
+                      tiles=[_tile(s) for s in library.stores()], legi_search=store is not None,
+                      usual_codes=[in_force[t] for t in USUAL_CODES if t in in_force], code_count=len(codes))
 
     # URLs before the fonds prefix (ADR 0008): LEGI pages.
     @r.get("/textes/{rest:path}")
@@ -123,34 +154,73 @@ def _router():
         return RedirectResponse(url, status_code=301)
 
     @r.get("/recherche")
-    def search(request: Request, q: str = "", type: str = "", date: str = "", page: int = 1):
+    def search(request: Request, q: str = "", type: str = "tout", date: str = "", page: int = 1,
+               fragment: bool = False):
         library = request.app.state.library
-        choices = _search_choices(request)
-        if type not in {value for value, _ in choices}:
-            type = choices[0][0]
-        jorf = type in ("jorf-textes", "jorf-articles")
-        decisions = type not in ("articles", "textes") and not jorf
-        store = library.get(type) if decisions else _jorf(request) if jorf else _legi(request)
-        at = None if decisions or jorf else date or None
+        if not fragment and (url := resolve(library, q)):
+            return RedirectResponse(url, status_code=302)  # an identifier: the document itself (ADR 0010)
+        sources = _search_sources(request)
+        current = next((s for s in sources if s.type == type), None)
+        if current is None:
+            type = "tout"
+        at = date or None
         page = max(1, page)
-        hits, error = [], None
-        if q.strip():
-            offset = (page - 1) * PAGE_SIZE
+        offset = (page - 1) * PAGE_SIZE
+
+        def next_url(has_next):  # the fragment of the next results (infinite scroll)
+            return "/recherche" + _qs(q=q, type=type, date=at, page=page + 1, fragment=1) if has_next else None
+
+        if fragment:  # the next results of a tab, for the infinite scroll
+            if current is None or not q.strip():
+                return render_error(request, 404, "Page introuvable.")
             try:
-                if decisions:
-                    hits = store.search(q, limit=PAGE_SIZE + 1, offset=offset)
-                elif jorf:
-                    find = store.search_texts if type == "jorf-textes" else store.search_articles
-                    hits = find(q, limit=PAGE_SIZE + 1, offset=offset)
-                else:
-                    find = store.search_texts if type == "textes" else store.search_articles
-                    hits = find(q, at=at, limit=PAGE_SIZE + 1, offset=offset)
+                hits = current.search(q, at, PAGE_SIZE + 1, offset)
             except SearchUnavailable as e:
                 return render_error(request, 503, f"Recherche indisponible : {e}")
-            except ValueError as e:
-                error = str(e)
-        return render(request, "search.html", store=store, q=q, type=type, at=at, page=page, error=error,
-                      decisions=decisions, jorf=jorf, hits=hits[:PAGE_SIZE], has_next=len(hits) > PAGE_SIZE)
+            return _fragment(request, "search", hits[:PAGE_SIZE], next_url(len(hits) > PAGE_SIZE),
+                             source=current, at=at)
+
+        error, hits, has_next = None, [], False
+        if q.strip():
+            for s in sources:
+                try:
+                    s.count = s.counter(q, at)
+                except SearchUnavailable as e:
+                    s.unavailable = str(e)
+                except ValueError as e:
+                    error = str(e)
+                    break
+        if not error and q.strip():
+            if current is None:
+                for s in sources:
+                    if s.count:
+                        s.hits = s.search(q, at, SYNTHESIS_SIZE, 0)
+            elif current.unavailable:
+                return render_error(request, 503, f"Recherche indisponible : {current.unavailable}")
+            else:
+                hits = current.search(q, at, PAGE_SIZE + 1, offset)
+                hits, has_next = hits[:PAGE_SIZE], len(hits) > PAGE_SIZE
+        return render(request, "search.html", store=current.store if current else None,
+                      page_fonds=current is not None, body_class="search", kind="search", q=q, type=type, at=at,
+                      page=page, error=error, sources=sources, source=current, hits=hits, has_next=has_next,
+                      next_url=next_url(has_next),
+                      show_dates=_legi(request) is not None and (current is None or current.dated))
+
+    @r.get("/legi/codes")
+    def codes(request: Request):
+        store = _legi(request)
+        if store is None:
+            return render_error(request, 404, "Page introuvable.")
+        codes = store.codes()
+        return render(request, "codes.html", codes_in_force=[c for c in codes if c.state == "VIGUEUR"],
+                      other_codes=[c for c in codes if c.state != "VIGUEUR"])
+
+    @r.get("/aide/mcp")
+    async def help_mcp(request: Request):
+        mcp = getattr(request.app.state, "mcp", None)
+        tools = [(t.name, _first_sentence(t.description)) for t in await mcp.list_tools()] if mcp else []
+        return render(request, "help_mcp.html", page_fonds=False, mcp_url=str(request.base_url) + "mcp",
+                      tools=tools)
 
     @r.get("/legi/textes/{cid}")
     def text(request: Request, cid: str, date: str = "", section: str = ""):
@@ -199,7 +269,8 @@ def _router():
     # Declared before `/{fonds}`, which would take `/jorf` for a fonds of decisions.
 
     @r.get("/jorf")
-    def jorf_home(request: Request, nor: str = "", num: str = "", nature: str = "", date: str = "", page: int = 1):
+    def jorf_home(request: Request, nor: str = "", num: str = "", nature: str = "", date: str = "", page: int = 1,
+                  fragment: bool = False):
         store = _jorf(request)
         if store is None:
             return render_error(request, 404, "Page introuvable.")
@@ -209,14 +280,19 @@ def _router():
             return render_error(request, 422, f"Date invalide : {date!r} (format attendu AAAA-MM-JJ).")
         hits = store.find_texts(**{k: v or None for k, v in criteria.items()},
                                 limit=PAGE_SIZE + 1, offset=(page - 1) * PAGE_SIZE)
+        has_next = len(hits) > PAGE_SIZE
+        next_url = "/jorf" + _qs(**criteria, page=page + 1, fragment=1) if has_next else None
+        if fragment:
+            return _fragment(request, "jorf-texts", hits[:PAGE_SIZE], next_url)
         if (nor.strip() or num.strip()) and len(hits) == 1:
             return RedirectResponse(f"/jorf/textes/{quote(hits[0].id, safe='')}", status_code=302)
-        return render(request, "jorf_home.html", hits=hits[:PAGE_SIZE], has_next=len(hits) > PAGE_SIZE, page=page,
+        return render(request, "jorf_home.html", kind="jorf-texts", hits=hits[:PAGE_SIZE], has_next=has_next,
+                      next_url=next_url, page=page,
                       criteria=criteria, searched=any(criteria.values()), natures=store.natures(),
                       journals=[] if any(criteria.values()) else store.journals(limit=5))
 
     @r.get("/jorf/jo")
-    def journals(request: Request, date: str = "", page: int = 1):
+    def journals(request: Request, date: str = "", page: int = 1, fragment: bool = False):
         store = _jorf(request)
         if store is None:
             return render_error(request, 404, "Page introuvable.")
@@ -224,7 +300,12 @@ def _router():
             return render_error(request, 422, f"Date invalide : {date!r} (format attendu AAAA-MM-JJ).")
         page = max(1, page)
         found = store.journals(date or None, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE)
-        return render(request, "journals.html", journals=found[:PAGE_SIZE], has_next=len(found) > PAGE_SIZE,
+        has_next = len(found) > PAGE_SIZE
+        next_url = "/jorf/jo" + _qs(date=date, page=page + 1, fragment=1) if has_next else None
+        if fragment:
+            return _fragment(request, "journals", found[:PAGE_SIZE], next_url)
+        return render(request, "journals.html", kind="journals", hits=found[:PAGE_SIZE], has_next=has_next,
+                      next_url=next_url,
                       page=page, date=date)
 
     @r.get("/jorf/jo/{journal_id}")
@@ -255,7 +336,7 @@ def _router():
         return render(request, "jorf_text.html", text=text, section=current, nodes=tree, articles=articles,
                       orphans=[articles[i] for i in ids if i not in in_tree and i in articles],
                       too_big=too_big, article_count=len(ids),
-                      links=[] if current else [(l, _object_href(library, l.other_id)) for l in store.links(text_id)])
+                      links=[] if current else [(l, object_href(library, l.other_id)) for l in store.links(text_id)])
 
     @r.get("/jorf/articles/{article_id}")
     def jorf_article(request: Request, article_id: str):
@@ -275,20 +356,27 @@ def _router():
         return RedirectResponse(f"/{fonds.lower()}/decisions", status_code=302)
 
     @r.get("/{fonds}/decisions")
-    def decisions(request: Request, fonds: str, numero: str = "", nature: str = "", page: int = 1):
+    def decisions(request: Request, fonds: str, numero: str = "", nature: str = "", page: int = 1,
+                  fragment: bool = False):
         store = _decision_store(request, fonds)
         if store is None:
             return render_error(request, 404, "Page introuvable.")
         page = max(1, page)
-        hits, has_next = [], False
-        if numero.strip():
+        hits, has_next, next_url = [], False, None
+        if numero.strip() and not fragment:
             hits = store.decisions_by_number(numero, nature or None)
             if len(hits) == 1:
                 return RedirectResponse(f"/{store.corpus.key}/decisions/{quote(hits[0].id, safe='')}", status_code=302)
         else:
             hits = store.recent(nature or None, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE)
             hits, has_next = hits[:PAGE_SIZE], len(hits) > PAGE_SIZE
-        return render(request, "decisions.html", store=store, hits=hits, has_next=has_next, page=page,
+            if has_next:
+                next_url = f"/{store.corpus.key}/decisions" + _qs(nature=nature, page=page + 1, fragment=1)
+            if fragment:
+                return _fragment(request, "decisions", hits, next_url, store=store)
+        return render(request, "decisions.html", store=store, kind="decisions", hits=hits, has_next=has_next,
+                      next_url=next_url,
+                      page=page,
                       number=numero.strip() or None, nature=nature or None, natures=store.natures(), error=None,
                       number_hint=store.number_hint)
 
@@ -305,23 +393,6 @@ def _router():
 
 def _jorf(request):
     return request.app.state.library.get("jorf")
-
-
-_JORF_PATHS = {"JORFTEXT": "textes", "JORFARTI": "articles", "JORFCONT": "jo"}
-
-
-def _object_href(library, object_id):
-    """URL of a DILA object in a fonds loaded (JORF, LEGI), or None: never a link to a missing page."""
-    if not object_id:
-        return None
-    jorf, legi = library.get("jorf"), library.get("legi")
-    if object_id[:8] in _JORF_PATHS and jorf is not None and jorf.document(object_id):
-        return f"/jorf/{_JORF_PATHS[object_id[:8]]}/{quote(object_id, safe='')}"
-    if object_id.startswith("LEGIARTI") and legi is not None and legi.article(object_id):
-        return f"/legi/articles/{quote(object_id, safe='')}"
-    if object_id.startswith("LEGITEXT") and legi is not None and (t := legi.text_version(object_id)):
-        return f"/legi/textes/{quote(t.cid, safe='')}"
-    return None
 
 
 def _journal_tree(entries):
@@ -343,14 +414,67 @@ def _decision_store(request, key):
     return store if store is not None and store.kind == "decisions" else None
 
 
-def _search_choices(request):
-    """(value of the `type` parameter, label) of each place the common search can look into."""
-    choices = [("articles", "dans les articles (LEGI)"), ("textes", "dans les titres des textes (LEGI)")] \
-        if _legi(request) else []
-    if _jorf(request):
-        choices += [("jorf-textes", "dans les titres et notices des textes du JO (JORF)"),
-                    ("jorf-articles", "dans les articles du JO (JORF)")]
-    return choices + [(s.corpus.key, f"dans les décisions ({s.corpus.fonds})") for s in _decision_stores(request)]
+class _SearchSource:
+    """A place the common search looks into: a `type` of the search page (a tab), its store and functions."""
+
+    def __init__(self, type, label, title, store, search, counter, dated=False):
+        # `label`: short tab name (name of the base) ; `title`: full name, shown on hover and as a heading.
+        self.type, self.label, self.title, self.store, self.dated = type, label, title, store, dated
+        self.search, self.counter = search, counter  # (q, at, limit, offset) -> hits ; (q, at) -> capped count
+        self.count, self.unavailable, self.hits = None, None, []  # set by the search page
+
+
+def _search_sources(request):
+    """The places the common search looks into, in the order of the tabs: LEGI, JORF, then each fonds of decisions."""
+    sources = []
+    if legi := _legi(request):
+        sources += [
+            _SearchSource("articles", "LEGI · articles", "Articles des codes et lois (LEGI)", legi,
+                          lambda q, at, limit, offset: legi.search_articles(q, at=at, limit=limit, offset=offset),
+                          lambda q, at: legi.search_articles_count(q, at=at), dated=True),
+            _SearchSource("textes", "LEGI · textes", "Titres des codes et lois (LEGI)", legi,
+                          lambda q, at, limit, offset: legi.search_texts(q, at=at, limit=limit, offset=offset),
+                          lambda q, at: legi.search_texts_count(q, at=at), dated=True),
+        ]
+    if jorf := _jorf(request):
+        sources += [
+            _SearchSource("jorf-textes", "JORF · textes", "Titres et notices des textes du Journal officiel (JORF)", jorf,
+                          lambda q, at, limit, offset: jorf.search_texts(q, limit=limit, offset=offset),
+                          lambda q, at: jorf.search_texts_count(q)),
+            _SearchSource("jorf-articles", "JORF · articles", "Articles du Journal officiel (JORF)", jorf,
+                          lambda q, at, limit, offset: jorf.search_articles(q, limit=limit, offset=offset),
+                          lambda q, at: jorf.search_articles_count(q)),
+        ]
+    for store in _decision_stores(request):
+        sources.append(_SearchSource(
+            store.corpus.key, store.corpus.fonds,
+            FONDS_NAMES.get(store.corpus.key, f"Décisions ({store.corpus.fonds})"), store,
+            lambda q, at, limit, offset, store=store: store.search(q, limit=limit, offset=offset),
+            lambda q, at, store=store: store.search_count(q)))
+    return sources
+
+
+def _tile(store):
+    """What the home page shows of a fonds: name, link, number of documents, latest documents."""
+    key = store.corpus.key
+    href = {"texts": "/legi/codes", "published": "/jorf"}.get(store.kind, f"/{key}/decisions")
+    link = {"texts": "Tous les codes", "published": "Textes et numéros du JO"}.get(store.kind,
+                                                                                 "Toutes les décisions")
+    return {"store": store, "name": FONDS_NAMES.get(key, store.corpus.fonds), "href": href, "link": link,
+            "latest": store.latest(3)}
+
+
+def _fragment(request, kind, hits, next_url, **context):
+    """The `<li>` of the next results of a list (infinite scroll, ADR 0010); the URL of the next ones in `X-Next`."""
+    response = render(request, "_hits.html", kind=kind, hits=hits, **context)
+    if next_url:
+        response.headers["X-Next"] = next_url
+    return response
+
+
+def _first_sentence(text):
+    """First paragraph of a tool description."""
+    return (text or "").strip().split("\n\n")[0].replace("\n", " ")
 
 
 def _article_page(request, article, at):

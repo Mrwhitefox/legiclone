@@ -9,7 +9,6 @@ import re
 from legiclone.importers.cass import CASS_INDEXES, FTS_SCHEMA_VERSION, CassImportError, read_corpus
 from legiclone.models import Decision, DecisionHit, Document, RelatedDecision
 from legiclone.store.decisions import DecisionStore, page
-from legiclone.store.legi import SearchUnavailable, fts_query
 from legiclone.text import html_to_text
 
 _HIT_COLS = "id, nature, numero, date_dec, titre, solution"
@@ -126,14 +125,9 @@ class CassStore(DecisionStore):
 
     def search(self, query, nature=None, limit=20, offset=0):
         """Decisions whose title, headnotes or text match all terms of `query`, best first."""
-        if self._fts is None:
-            raise SearchUnavailable(self._fts_error)
-        sql = ("SELECT id, nature, numero, date_dec, titre, solution,"
-               " snippet(decisions_fts, -1, '**', '**', '…', 24) FROM decisions_fts WHERE decisions_fts MATCH ?")
-        args = [fts_query(query)]
-        if nature is not None:
-            sql += " AND nature = ?"
-            args.append(nature)
+        sql, args = self._match_decisions(
+            "id, nature, numero, date_dec, titre, solution, snippet(decisions_fts, -1, '**', '**', '…', 24)",
+            query, nature)
         sql += " ORDER BY rank LIMIT ? OFFSET ?"
         return self._hits(self._fts.execute(sql, [*args, *page(limit, offset)]).fetchall())
 

@@ -1,59 +1,48 @@
 {% extends "base.html" %}
-{% from "_macros.html" import date_field, id, validity, search_types with context %}
+{% from "_macros.html" import id, search_bar, code_item, decision_heading %}
 {% block title %}Accueil{% endblock %}
 {% block main %}
-<h1>LegiClone</h1>
-<p>Miroir hors ligne des fonds open data de la DILA. Fonds disponibles :</p>
-<ul class="corpora">
-{% for c in corpora %}
-  <li><strong>{{ c.fonds }}</strong> — corpus du {{ c.corpus_date }}</li>
+<h1>Rechercher dans le droit français</h1>
+{{ search_bar(dates=legi_search) }}
+
+<ul class="tiles">
+{% for t in tiles %}{% set s = t.store %}
+  <li class="tile">
+    <h2><a href="{{ t.href }}">{{ t.name }}</a></h2>
+    <p class="tile-meta">Corpus du {{ s.corpus.corpus_date }} · {{ s.document_count()|number }} {{ s.document_label }}</p>
+    {% if not s.search_available %}<p><span class="badge badge-warn">Recherche plein texte indisponible : index absent ou périmé</span></p>{% endif %}
+    {% if t.latest %}
+    <ul class="latest">
+    {% for h in t.latest %}
+      {% if s.kind == "texts" %}
+      <li><a href="/legi/textes/{{ h.cid|path }}{% if h.state != 'VIGUEUR' %}{{ qs(date=h.valid_from) }}{% endif %}">{{ h.title or h.cid }}</a> {{ id(h.cid) }}</li>
+      {% elif s.kind == "published" %}
+      <li><a href="/jorf/textes/{{ h.id|path }}">{{ h.title or h.id }}</a> {{ id(h.id) }}</li>
+      {% else %}
+      <li><a href="/{{ s.corpus.key }}/decisions/{{ h.id|path }}">{{ decision_heading(h, s.titled) }}</a> {{ id(h.id) }}</li>
+      {% endif %}
+    {% endfor %}
+    </ul>
+    {% endif %}
+    <a href="{{ t.href }}">{{ t.link }} →</a>
+  </li>
 {% endfor %}
 </ul>
 
-<form class="search" action="/recherche" method="get">
-  <p><label>Rechercher <input type="search" name="q" required placeholder="dommage autrui, &quot;force majeure&quot;…"></label></p>
-  <p>{{ search_types(search_choices[0][0]) }}</p>
-  {% if legi %}<p>{{ date_field(None) }} <small>(articles et textes)</small></p>{% endif %}
-  <p><button>Rechercher</button></p>
-</form>
-{% for s in unsearchable %}<p class="warning">Recherche plein texte {{ s }} indisponible : index absent ou périmé.</p>{% endfor %}
-
-{% if jorf %}
-<h2>Journal officiel (fonds {{ jorf.corpus.fonds }})</h2>
-<form class="inline" action="/jorf" method="get">
-  <label>NOR <input type="search" name="nor" placeholder="RCAR2631668S"></label> <button>Afficher</button>
-</form>
-<p><a href="/jorf">Derniers textes publiés, recherche par numéro, nature ou date</a> ; <a href="/jorf/jo">numéros du JO</a>.</p>
+{% if legi_search %}
+<section id="pinned" data-pinned-title="Mes codes épinglés">
+  <h2>Codes usuels</h2>
+  <ul>{% for c in usual_codes %}{{ code_item(c) }}{% endfor %}</ul>
+  {% if not usual_codes %}<p class="hint">Aucun code usuel en vigueur dans ce corpus : épingler des codes depuis la liste complète (★).</p>{% endif %}
+  <p><a href="/legi/codes">Tous les codes ({{ code_count|number }}) →</a></p>
+</section>
 {% endif %}
 
-{% for s in decision_stores %}
-<h2>Décisions (fonds {{ s.corpus.fonds }})</h2>
-<form class="inline" action="/{{ s.corpus.key }}/decisions" method="get">
-  <label>Numéro <input type="search" name="numero" placeholder="{{ s.number_hint }}"></label> <button>Afficher</button>
-</form>
-<p><a href="/{{ s.corpus.key }}/decisions">Toutes les décisions, les plus récentes d'abord</a></p>
-{% endfor %}
-
-{% if legi %}
-<h2>Codes en vigueur (fonds {{ legi.corpus.fonds }})</h2>
-{% if codes_in_force %}
-<ul class="codes">
-{% for c in codes_in_force %}
-  <li><a href="/legi/textes/{{ c.cid|path }}">{{ c.title or c.cid }}</a> {{ id(c.cid) }}</li>
-{% endfor %}
-</ul>
-{% else %}<p>Aucun code en vigueur dans ce corpus.</p>{% endif %}
-{% if other_codes %}
-<details>
-  <summary>Codes abrogés ou d'état inconnu ({{ other_codes|length }})</summary>
-  <ul class="codes">
-  {% for c in other_codes %}
-    <li><a href="/legi/textes/{{ c.cid|path }}{{ qs(date=c.valid_from) }}">{{ c.title or c.cid }}</a> {{ id(c.cid) }} {{ validity(c) }}</li>
-  {% endfor %}
-  </ul>
-</details>
-{% endif %}
-<p>Tout autre texte s'ouvre par son identifiant : <code>/legi/textes/LEGITEXT…</code> ou <code>/legi/textes/JORFTEXT…</code> ;
-un article par <code>/legi/articles/LEGIARTI…</code>.</p>
-{% endif %}
+<section id="history" hidden>
+  <h2>Historique <button type="button" data-clear-history>Effacer</button></h2>
+  <div>
+    <div><h3>Recherches</h3><ul data-list="searches"></ul></div>
+    <div><h3>Documents consultés</h3><ul data-list="docs"></ul></div>
+  </div>
+</section>
 {% endblock %}

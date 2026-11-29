@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Utiliser LegiClone avec une IA (MCP){% endblock %}
+{% block main %}
+<div class="help">
+<nav class="crumbs"><a href="/">Accueil</a> › Aide</nav>
+<h1>Utiliser LegiClone avec une IA (MCP)</h1>
+<p>LegiClone sert un <strong>serveur MCP</strong> (<em>Model Context Protocol</em>) : un assistant d'IA compatible
+(Claude Code, Claude Desktop, autres clients MCP) peut y lire les codes, les textes, le Journal officiel et les décisions
+de ce miroir, sans accès à Internet, et citer ses sources.</p>
+
+<h2>Adresse du serveur</h2>
+<pre><code>{{ mcp_url }}</code></pre>
+<ul>
+  <li>Transport <em>Streamable HTTP</em>, sans état (pas de session) : une requête, une réponse JSON.</li>
+  <li>Le même processus sert ce site, l'<a href="/api/openapi.json">API REST</a> (description OpenAPI) et le serveur MCP.</li>
+</ul>
+
+<h2>Configurer un client</h2>
+<h3>Claude Code</h3>
+<pre><code>claude mcp add --transport http legiclone {{ mcp_url }}</code></pre>
+<h3>Claude Desktop et clients configurés en JSON</h3>
+<p>Dans le fichier de configuration du client (clé <code>mcpServers</code>) :</p>
+<pre><code>{ "mcpServers": { "legiclone": { "type": "http", "url": "{{ mcp_url }}" } } }</code></pre>
+<h3>Autres clients</h3>
+<p>Tout client MCP qui gère le transport <em>Streamable HTTP</em> : indiquer l'adresse ci-dessus, sans authentification.
+Les messages JSON-RPC sont envoyés par <code>POST</code> sur cette adresse (en-tête <code>Accept: application/json, text/event-stream</code>).</p>
+
+<h2>Outils exposés</h2>
+{% if tools %}
+<p>Tous en lecture seule ; ils reprennent l'API REST, pour les fonds chargés dans ce miroir.</p>
+<table class="links">
+  <thead><tr><th>Outil</th><th>Rôle</th></tr></thead>
+  <tbody>
+  {% for name, description in tools %}<tr><td><code>{{ name }}</code></td><td>{{ description }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p>Aucun outil : le serveur MCP n'est pas servi par ce processus.</p>{% endif %}
+
+<h2>Limites</h2>
+<ul>
+  <li><strong>Lecture seule</strong> : aucun outil ne modifie le corpus.</li>
+  <li>Chaque réponse indique le fonds, la source DILA et la date du corpus de ce fonds : l'assistant doit les citer,
+    avec l'identifiant DILA (<code>LEGIARTI…</code>, <code>JORFTEXT…</code>, <code>JURITEXT…</code>…).</li>
+  <li>Sur une adresse de bouclage (<code>127.0.0.1</code>, <code>localhost</code>), le serveur vérifie les en-têtes
+    <code>Host</code> et <code>Origin</code> (protection contre le <em>DNS rebinding</em>) : le client doit utiliser cette même adresse.
+    Sur une autre adresse (conteneur Docker, réseau local), le contrôle d'accès relève du réseau.</li>
+  <li>Miroir hors ligne : seule la publication officielle fait foi.</li>
+</ul>
+</div>
+{% endblock %}

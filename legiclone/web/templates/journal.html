@@ -13,8 +13,9 @@
 </ul>
 {%- endmacro %}
 {% block title %}{{ journal_title(journal) }}{% endblock %}
+{% block head %}<meta name="lc-doc" content="{{ journal_title(journal) }}" data-id="{{ journal.id }}">{% endblock %}
 {% block main %}
-<nav class="crumbs"><a href="/jorf">{{ corpus.fonds }}</a> › <a href="/jorf/jo">Numéros</a></nav>
+<nav class="crumbs"><a href="/">Accueil</a> › <a href="/jorf">{{ corpus.fonds }}</a> › <a href="/jorf/jo">Numéros</a></nav>
 <h1>{{ journal_title(journal) }}</h1>
 <dl class="meta">
   <dt>Identifiant</dt><dd>{{ id(journal.id) }}</dd>

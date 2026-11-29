@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import code_item %}
+{% block title %}Codes{% endblock %}
+{% block main %}
+<nav class="crumbs"><a href="/">Accueil</a> › {{ corpus.fonds }}</nav>
+<h1>Codes</h1>
+<p class="hint">★ épingle un code sur la page d'accueil (dans ce navigateur seulement).</p>
+<input type="search" data-filter="#codes" placeholder="Filtrer les codes" aria-label="Filtrer les codes">
+<div id="codes">
+{% if codes_in_force %}
+<ul class="codes">{% for c in codes_in_force %}{{ code_item(c) }}{% endfor %}</ul>
+{% else %}<p>Aucun code en vigueur dans ce corpus.</p>{% endif %}
+{% if other_codes %}
+<details>
+  <summary>Codes abrogés ou d'état inconnu ({{ other_codes|length }})</summary>
+  <ul class="codes">{% for c in other_codes %}{{ code_item(c, dated=true) }}{% endfor %}</ul>
+</details>
+{% endif %}
+</div>
+{% endblock %}

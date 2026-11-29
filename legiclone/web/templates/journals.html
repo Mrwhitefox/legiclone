@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% from "_macros.html" import id %}
-{% from "_jorf.html" import journal_title with context %}
 {% block title %}Numéros du Journal officiel{% endblock %}
 {% block main %}
-<nav class="crumbs"><a href="/jorf">{{ corpus.fonds }}</a></nav>
+<nav class="crumbs"><a href="/">Accueil</a> › <a href="/jorf">{{ corpus.fonds }}</a></nav>
 <h1>Numéros du Journal officiel</h1>
 <form class="inline" action="/jorf/jo" method="get">
   <label>Date de publication <input type="date" name="date" value="{{ date }}"></label> <button>Afficher</button>
 </form>
-{% if journals %}
-<ul>{% for j in journals %}<li><a href="/jorf/jo/{{ j.id|path }}">{{ journal_title(j) }}</a> {{ id(j.id) }}</li>{% endfor %}</ul>
+{% if hits %}
+<ol class="hits" start="{{ (page - 1) * 20 + 1 }}"{% if next_url %} data-next="{{ next_url }}"{% endif %}>
+{% include "_hits.html" %}
+</ol>
 <nav class="pages">
   {% if page > 1 %}<a href="/jorf/jo{{ qs(date=date, page=page - 1) }}">← Page précédente</a>{% endif %}
   {% if has_next %}<a href="/jorf/jo{{ qs(date=date, page=page + 1) }}">Page suivante →</a>{% endif %}

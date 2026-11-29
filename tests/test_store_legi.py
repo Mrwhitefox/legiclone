@@ -281,8 +281,32 @@ def test_search_texts(legi_store):
     assert legi_store.search_texts("civil", nature="LOI") == []
 
 
+def test_search_counts(legi_store):
+    assert legi_store.search_articles_count("responsabilite") == len(legi_store.search_articles("responsabilite",
+                                                                                                limit=100)) == 5
+    assert legi_store.search_articles_count("responsabilite", cap=2) == 3  # capped: "2+"
+    assert legi_store.search_articles_count("dommage autrui", at="2020-01-01") == len(
+        legi_store.search_articles("dommage autrui", at="2020-01-01", limit=100))
+    assert legi_store.search_articles_count("dommage autrui", cid=LOI_70_1208) == 0
+    assert legi_store.search_texts_count("code") == len(legi_store.search_texts("code", limit=100)) == 4
+    assert legi_store.search_texts_count("civil", nature="LOI") == 0
+    with pytest.raises(ValueError):
+        legi_store.search_texts_count('  "" ')
+
+
+def test_document_count_and_latest(legi_store):
+    assert legi_store.document_count() == 10 and legi_store.document_label == "textes"
+    latest = legi_store.latest(3)
+    assert [h.title for h in latest] == ["Décret n° 2026-1047 du 14 novembre 2026",
+                                         "Décret n° 2023-588 du 11 juillet 2023", "Loi n° 96-542 du 19 juin 1996"]
+    assert latest[0].cid == "JORFTEXT000055088405" and latest[2].state == "ABROGE"
+    assert legi_store.latest(1) == latest[:1]
+
+
 def test_search_without_index(legi_import):
     with LegiStore(legi_import[0]) as store:
+        with pytest.raises(SearchUnavailable, match="absent"):
+            store.search_articles_count("dommage")
         with pytest.raises(SearchUnavailable, match="absent"):
             store.search_articles("dommage")
         assert store.article(ART_1240) is not None  # reading still works

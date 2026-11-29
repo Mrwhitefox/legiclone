@@ -2,8 +2,9 @@
 {% from "_macros.html" import id %}
 {% from "_jorf.html" import legi_versions with context %}
 {% block title %}Article{% if a.num %} {{ a.num }}{% endif %} — {{ a.text_title or a.cid }}{% endblock %}
+{% block head %}<meta name="lc-doc" content="Article{% if a.num %} {{ a.num }}{% endif %} — {{ a.text_title or a.cid }}" data-id="{{ a.id }}">{% endblock %}
 {% block main %}
-<nav class="crumbs"><a href="/jorf">{{ corpus.fonds }}</a> › <a href="/jorf/textes/{{ a.cid|path }}">{{ a.text_title or a.cid }}</a>
+<nav class="crumbs"><a href="/">Accueil</a> › <a href="/jorf">{{ corpus.fonds }}</a> › <a href="/jorf/textes/{{ a.cid|path }}">{{ a.text_title or a.cid }}</a>
 {%- if section %}{% for s in section.ancestors %} › <a href="/jorf/textes/{{ a.cid|path }}{{ qs(section=s.id) }}">{{ s.title or s.id }}</a>{% endfor %}
  › <a href="/jorf/textes/{{ a.cid|path }}{{ qs(section=section.id) }}">{{ section.title or section.id }}</a>{% endif %}</nav>
 <h1>Article{% if a.num %} {{ a.num }}{% endif %}</h1>

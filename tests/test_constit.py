@@ -84,6 +84,17 @@ def test_search(store):
     assert filtered and {h.nature for h in filtered} == {"QPC"}  # accents ignored, nature filter
 
 
+def test_search_count_document_count_latest(store):
+    assert store.search_count("liberte association") == len(store.search("liberte association", limit=100)) == 2
+    assert store.search_count("liberte association", nature="QPC") == len(
+        store.search("liberte association", nature="QPC", limit=100))
+    assert store.search_count("liberte association", cap=1) == 2
+    with pytest.raises(ValueError):
+        store.search_count('""')
+    assert store.document_count() == 21 and store.document_label == "décisions"
+    assert store.latest() == store.recent(limit=3)
+
+
 def test_search_unavailable(constit_import):
     from legiclone.store.legi import SearchUnavailable
 
@@ -223,13 +234,15 @@ def test_web_search_decisions(client):
 
 def test_web_home(client):
     html = client.get("/").text
-    assert "<strong>CONSTIT</strong> — corpus du 2026-11-23" in html
+    assert '<a href="/constit/decisions">Conseil constitutionnel (CONSTIT)</a>' in html
+    assert "Corpus du 2026-11-23 · 21 décisions" in html
     assert SOURCE in html and LEGI_SOURCE in html
-    assert 'action="/constit/decisions"' in html
+    assert html.count('<li><a href="/constit/decisions/CONSTEXT') == 3  # latest decisions
 
 
 def test_web_constit_alone(make_full_app):
     with TestClient(make_full_app(legi=False)) as c:
-        assert "Codes en vigueur" not in page(c, "/")
-        html = page(c, "/recherche", q="association")  # default: the only fonds searchable
-        assert DC_71_44 in html
+        html = page(c, "/")
+        assert 'id="pinned"' not in html and "/legi/codes" not in html and 'type="date"' not in html
+        html = page(c, "/recherche", q="association")  # « Tout »: the only fonds searchable
+        assert DC_71_44 in html and "LEGI · articles" not in html

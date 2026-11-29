@@ -17,6 +17,7 @@ from legiclone.text import html_to_text
 
 SENTINEL = "2999-01-01"
 MAX_LIMIT = 100
+SEARCH_COUNT_CAP = 1000  # counts of search results stop beyond this (ADR 0010)
 
 # legi.py stores links declared with `sens="cible"` swapped, with a passive `typelien`
 # (TYPELIEN_MAP in legi/tar2sqlite.py, or `_R` appended). This map is its own inverse.
@@ -53,6 +54,7 @@ class LegiStore:
             raise
         self._fts = None
         self._fts_error = "Index plein texte absent."
+        self._document_count, self._latest = None, {}
         if fts_path is not None:
             try:
                 fts = _connect_ro(fts_path)
@@ -310,9 +312,52 @@ class LegiStore:
         return [TextHit(id_, cid_, nature_, title, *self._validity(etat, debut, fin))
                 for id_, cid_, nature_, title, etat, debut, fin in rows]
 
+    def search_articles_count(self, query, cid=None, state=None, at=None, cap=SEARCH_COUNT_CAP):
+        """Number of article versions `search_articles` would find, at most `cap + 1` (beyond: "cap+")."""
+        sql, args = self._match("SELECT 1 FROM articles_fts WHERE articles_fts MATCH ?", query,
+                                {"cid": cid, "etat": state}, at)
+        return count_capped(self._fts, sql, args, cap)
+
+    def search_texts_count(self, query, nature=None, state=None, at=None, cap=SEARCH_COUNT_CAP):
+        """Number of text versions `search_texts` would find, at most `cap + 1` (beyond: "cap+")."""
+        sql, args = self._match("SELECT 1 FROM textes_fts WHERE textes_fts MATCH ?", query,
+                                {"nature": nature, "etat": state}, at)
+        return count_capped(self._fts, sql, args, cap)
+
+    # Summary of the corpus
+
+    document_label = "textes"  # what `document_count` counts, in the web pages
+
+    def document_count(self):
+        """Number of texts (distinct `cid`: codes, laws, decrees…), whatever their versions; computed once."""
+        if self._document_count is None:
+            self._document_count = self._db.execute("SELECT count(DISTINCT cid) FROM textes_versions").fetchone()[0]
+        return self._document_count
+
+    def latest(self, limit=3):
+        """The texts most recently published (`date_publi`, up to the corpus date), latest first; computed once.
+
+        Each text is given by its latest version (`TextHit`), whatever its state.
+        """
+        limit = max(1, min(int(limit), MAX_LIMIT))
+        if limit not in self._latest:
+            cids = self._db.execute(
+                "SELECT cid, max(date_publi) AS d FROM textes_versions WHERE date_publi <= ? AND date_publi != ''"
+                " GROUP BY cid ORDER BY d DESC, cid DESC LIMIT ?", (self.corpus.corpus_date, limit)).fetchall()
+            hits = []
+            for cid, _ in cids:
+                row = self._db.execute(
+                    "SELECT id, cid, nature, titre, etat, date_debut, date_fin FROM textes_versions"
+                    " WHERE cid = ? ORDER BY date_debut DESC, id DESC LIMIT 1", (cid,)).fetchone()
+                id_, cid_, nature, title, etat, debut, fin = row
+                hits.append(TextHit(id_, cid_, nature, title, *self._validity(etat, debut, fin)))
+            self._latest[limit] = hits
+        return self._latest[limit]
+
     # Internals
 
-    def _search(self, sql, query, filters, at, limit, offset):
+    def _match(self, sql, query, filters, at):
+        """`sql` (ending with `MATCH ?`) and its arguments, with the filters of a search."""
         if self._fts is None:
             raise SearchUnavailable(self._fts_error)
         args = [fts_query(query)]
@@ -324,6 +369,10 @@ class LegiStore:
             at = _iso(at)
             sql += " AND date_debut <= ? AND date_fin > ?"
             args += [at, at]
+        return sql, args
+
+    def _search(self, sql, query, filters, at, limit, offset):
+        sql, args = self._match(sql, query, filters, at)
         sql += " ORDER BY rank LIMIT ? OFFSET ?"
         args += [max(1, min(int(limit), MAX_LIMIT)), max(0, int(offset))]
         return self._fts.execute(sql, args).fetchall()
@@ -384,6 +433,12 @@ def fts_query(query):
     if not terms:
         raise ValueError("Recherche vide.")
     return " ".join(terms)
+
+
+def count_capped(conn, sql, args, cap=SEARCH_COUNT_CAP):
+    """Number of rows of `sql`, counted up to `cap + 1` only: more than `cap` reads as "cap+" (ADR 0010)."""
+    cap = max(0, int(cap))
+    return conn.execute(f"SELECT count(*) FROM ({sql} LIMIT ?)", [*args, cap + 1]).fetchone()[0]
 
 
 def _connect_ro(path):

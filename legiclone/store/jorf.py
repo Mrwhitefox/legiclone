@@ -11,7 +11,7 @@ from legiclone.models import (
     PublishedText, PublishedTextHit, PublishedTocEntry, SectionRef, TocNode,
 )
 from legiclone.store.decisions import BaseStore, page
-from legiclone.store.legi import SearchUnavailable, fts_query
+from legiclone.store.legi import SEARCH_COUNT_CAP, count_capped
 from legiclone.text import html_to_text
 
 _TEXT_COLS = ("id, nature, num, nor, titre, titre_full, date_texte, date_publi, autorite, ministere, id_eli,"
@@ -29,6 +29,8 @@ class JorfStore(BaseStore):
     indexes = tuple(JORF_INDEXES)
     fts_schema_version = FTS_SCHEMA_VERSION
     import_error = JorfImportError
+    document_table = "textes"
+    document_label = "textes"
 
     def __init__(self, db_path, fts_path=None):
         super().__init__(db_path, fts_path)
@@ -261,16 +263,28 @@ class JorfStore(BaseStore):
         return [PublishedArticleHit(id_, cid_, num, texts.get(cid_, (None,))[0], date, excerpt)
                 for id_, cid_, num, date, excerpt in rows]
 
+    def search_texts_count(self, query, nature=None, cap=SEARCH_COUNT_CAP):
+        """Number of texts `search_texts` would find, at most `cap + 1` (beyond: "cap+")."""
+        sql, args = self._match("SELECT 1 FROM textes_fts WHERE textes_fts MATCH ?", query,
+                                {"nature": nature or None})
+        return count_capped(self._fts, sql, args, cap)
+
+    def search_articles_count(self, query, cid=None, nature=None, cap=SEARCH_COUNT_CAP):
+        """Number of articles `search_articles` would find, at most `cap + 1` (beyond: "cap+")."""
+        sql, args = self._match("SELECT 1 FROM articles_fts WHERE articles_fts MATCH ?", query,
+                                {"cid": cid or None, "nature": nature or None})
+        return count_capped(self._fts, sql, args, cap)
+
+    # Summary of the corpus
+
+    def latest(self, limit=3):
+        """The texts most recently published (`find_texts` without criterion)."""
+        return self.find_texts(limit=limit)
+
     # Internals
 
     def _search(self, sql, query, filters, limit, offset):
-        if self._fts is None:
-            raise SearchUnavailable(self._fts_error)
-        args = [fts_query(query)]
-        for column, value in filters.items():
-            if value:
-                sql += f" AND {column} = ?"
-                args.append(value)
+        sql, args = self._match(sql, query, {column: value or None for column, value in filters.items()})
         sql += " ORDER BY rank LIMIT ? OFFSET ?"
         return self._fts.execute(sql, (*args, *page(limit, offset))).fetchall()
 

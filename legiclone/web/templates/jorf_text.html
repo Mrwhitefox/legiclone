@@ -2,14 +2,15 @@
 {% from "_macros.html" import id %}
 {% from "_jorf.html" import legi_versions, tree, content, article_block with context %}
 {% block title %}{{ text.title or text.id }}{% endblock %}
+{% block head %}<meta name="lc-doc" content="{{ text.title or text.id }}" data-id="{{ text.id }}">{% endblock %}
 {% block main %}
-<nav class="crumbs"><a href="/jorf">{{ corpus.fonds }}</a>{% if text.journal_id %} › <a href="/jorf/jo/{{ text.journal_id|path }}">{{ text.journal_title or text.journal_id }}</a>{% endif %}</nav>
+<nav class="crumbs"><a href="/">Accueil</a> › <a href="/jorf">{{ corpus.fonds }}</a>{% if text.journal_id %} › <a href="/jorf/jo/{{ text.journal_id|path }}">{{ text.journal_title or text.journal_id }}</a>{% endif %}</nav>
 <h1>{{ text.title or text.id }}</h1>
 {% if text.full_title and text.full_title != text.title %}<p class="full-title">{{ text.full_title }}</p>{% endif %}
 <dl class="meta">
   <dt>Identifiant</dt><dd>{{ id(text.id) }}</dd>
   {% if text.nature %}<dt>Nature</dt><dd>{{ text.nature }}{% if text.num %} n° {{ text.num }}{% endif %}</dd>{% endif %}
-  {% if text.nor %}<dt>NOR</dt><dd>{{ text.nor }}</dd>{% endif %}
+  {% if text.nor %}<dt>NOR</dt><dd>{{ id(text.nor) }}</dd>{% endif %}
   {% if text.signature_date %}<dt>Date de signature</dt><dd>{{ text.signature_date }}</dd>{% endif %}
   <dt>Publication</dt><dd>{{ text.publication_date or "date inconnue" }}{% if text.journal_title %} — {{ text.journal_title }}{% endif %}</dd>
   {% if text.authority %}<dt>Autorité</dt><dd>{{ text.authority }}</dd>{% endif %}

@@ -1,20 +1,21 @@
 {% extends "base.html" %}
 {% from "_macros.html" import id %}
-{% from "_jorf.html" import text_hit, journal_title with context %}
+{% from "_jorf.html" import journal_title %}
 {% block title %}Journal officiel (JORF){% endblock %}
 {% block main %}
+<nav class="crumbs"><a href="/">Accueil</a> › {{ corpus.fonds }}</nav>
 <h1>Journal officiel (fonds {{ corpus.fonds }})</h1>
 <p>Textes publiés au Journal officiel, tels que publiés : une seule version, sans état ni dates de vigueur.
 Le droit en vigueur se lit dans la version consolidée (LEGI).</p>
 
-<form class="search" action="/jorf" method="get">
-  <p><label>NOR <input type="search" name="nor" value="{{ criteria.nor }}" placeholder="RCAR2631668S"></label>
-     <label>Numéro <input type="search" name="num" value="{{ criteria.num }}" placeholder="85-1403"></label></p>
-  <p><label>Nature <select name="nature"><option value="">toutes</option>
+<form class="inline" action="/jorf" method="get">
+  <label>NOR <input type="search" name="nor" value="{{ criteria.nor }}" placeholder="RCAR2631668S"></label>
+  <label>Numéro <input type="search" name="num" value="{{ criteria.num }}" placeholder="85-1403"></label>
+  <label>Nature <select name="nature"><option value="">toutes</option>
     {% for n in natures %}<option{% if n == criteria.nature %} selected{% endif %}>{{ n }}</option>{% endfor %}
   </select></label>
-     <label>Date de publication <input type="date" name="date" value="{{ criteria.date }}"></label></p>
-  <p><button>Afficher</button></p>
+  <label>Date de publication <input type="date" name="date" value="{{ criteria.date }}"></label>
+  <button>Afficher</button>
 </form>
 
 {% if journals %}
@@ -25,7 +26,9 @@ Le droit en vigueur se lit dans la version consolidée (LEGI).</p>
 
 <h2>{% if searched %}Textes trouvés{% else %}Derniers textes publiés{% endif %}</h2>
 {% if hits %}
-<ol class="hits" start="{{ (page - 1) * 20 + 1 }}">{% for h in hits %}<li>{{ text_hit(h) }}</li>{% endfor %}</ol>
+<ol class="hits" start="{{ (page - 1) * 20 + 1 }}"{% if next_url %} data-next="{{ next_url }}"{% endif %}>
+{% include "_hits.html" %}
+</ol>
 <nav class="pages">
   {% if page > 1 %}<a href="/jorf{{ qs(page=page - 1, **criteria) }}">← Page précédente</a>{% endif %}
   {% if has_next %}<a href="/jorf{{ qs(page=page + 1, **criteria) }}">Page suivante →</a>{% endif %}

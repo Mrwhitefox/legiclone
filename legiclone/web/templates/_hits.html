@@ -1,0 +1,11 @@
+{# The items of a list of results (`ol.hits`): included in the full page, or alone as a fragment of the
+   infinite scroll (`fragment=1`, ADR 0010). `kind`: search, decisions, jorf-texts, journals. #}
+{% from "_macros.html" import id, decision_hit %}
+{% from "_jorf.html" import text_hit, journal_title %}
+{% from "_search.html" import search_hit %}
+{% for h in hits %}
+<li>{% if kind == "search" %}{{ search_hit(h, source, at) }}
+{%- elif kind == "decisions" %}{{ decision_hit(h, store) }}
+{%- elif kind == "jorf-texts" %}{{ text_hit(h) }}
+{%- elif kind == "journals" %}<a href="/jorf/jo/{{ h.id|path }}">{{ journal_title(h) }}</a> {{ id(h.id) }}{% endif %}</li>
+{% endfor %}

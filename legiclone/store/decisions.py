@@ -6,7 +6,7 @@ A subclass sets `read_corpus`, `indexes`, `fts_schema_version` and `import_error
 
 import sqlite3
 
-from legiclone.store.legi import MAX_LIMIT
+from legiclone.store.legi import MAX_LIMIT, SEARCH_COUNT_CAP, SearchUnavailable, count_capped, fts_query
 
 NATURE_HELP = ("Nature DILA : DC, QPC, AN… (CONSTIT) ; ARRET, AVIS, ORDONNANCE… (CASS) ;"
                " degré CE, CAA, TA, TC (JADE).")
@@ -33,6 +33,7 @@ class BaseStore:
             raise
         self._fts = None
         self._fts_error = "Index plein texte absent."
+        self._document_count = None
         if fts_path is not None:
             self._open_fts(fts_path)
 
@@ -60,6 +61,26 @@ class BaseStore:
         """True if the full-text index is present and matches the corpus."""
         return self._fts is not None
 
+    document_table = None  # main table of the fonds, counted by `document_count`
+    document_label = None  # what `document_count` counts, in the web pages
+
+    def document_count(self):
+        """Number of main documents of the fonds (rows of `document_table`); computed once."""
+        if self._document_count is None:
+            self._document_count = self._db.execute(f"SELECT count(*) FROM {self.document_table}").fetchone()[0]
+        return self._document_count
+
+    def _match(self, sql, query, filters):
+        """`sql` (ending with `MATCH ?`) and its arguments, with the filters `{column: value}` not None."""
+        if self._fts is None:
+            raise SearchUnavailable(self._fts_error)
+        args = [fts_query(query)]
+        for column, value in filters.items():
+            if value is not None:
+                sql += f" AND {column} = ?"
+                args.append(value)
+        return sql, args
+
     def close(self):
         self._db.close()
         if self._fts is not None:
@@ -80,6 +101,26 @@ class DecisionStore(BaseStore):
     number_hint = ""  # example numbers, shown in the web forms
     nature_label = "Nature"  # label of the `nature` filter in the web forms (JADE: degree)
     case_label = "pourvoi"  # what `case_numbers` are, in the web pages
+    document_table = "decisions"
+    document_label = "décisions"
+    nature_column = "nature"  # column of `decisions_fts` filtered by `nature` (JADE: degre)
+
+    def _nature_value(self, nature):
+        """`nature` as stored in `nature_column`."""
+        return nature
+
+    def _match_decisions(self, select, query, nature):
+        """`SELECT <select> FROM decisions_fts WHERE … MATCH ?` with the `nature` filter, and its arguments."""
+        return self._match(f"SELECT {select} FROM decisions_fts WHERE decisions_fts MATCH ?", query,
+                           {self.nature_column: None if nature is None else self._nature_value(nature)})
+
+    def search_count(self, query, nature=None, cap=SEARCH_COUNT_CAP):
+        """Number of decisions `search` would find, at most `cap + 1` (beyond: "cap+")."""
+        return count_capped(self._fts, *self._match_decisions("1", query, nature), cap)
+
+    def latest(self, limit=3):
+        """The most recent decisions (`recent`)."""
+        return self.recent(limit=limit)
 
 
 def page(limit, offset):

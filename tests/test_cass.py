@@ -109,6 +109,17 @@ def test_search(store):
     assert "JURITEXT000055143237" in [h.id for h in store.search("detention")]  # accents ignored
 
 
+def test_search_count_document_count_latest(store):
+    assert store.search_count("saisine pour avis", "AVIS") == 1
+    n = store.search_count("cassation")
+    assert n == len(store.search("cassation", limit=100)) and n > 3
+    assert store.search_count("cassation", cap=3) == 4
+    with pytest.raises(ValueError):
+        store.search_count("  ")
+    assert store.document_count() == 44 and store.document_label == "décisions"
+    assert store.latest() == store.recent(limit=3)
+
+
 def test_search_unavailable(cass_import):
     from legiclone.store.legi import SearchUnavailable
 
@@ -116,6 +127,8 @@ def test_search_unavailable(cass_import):
         assert not s.search_available
         with pytest.raises(SearchUnavailable):
             s.search("cassation")
+        with pytest.raises(SearchUnavailable):
+            s.search_count("cassation")
 
 
 # REST API
@@ -225,8 +238,8 @@ def test_web_search_and_home(client):
     html = page(client, "/recherche", q="engagement maritime", type="cass")
     assert "/cass/decisions/JURITEXT000019425557" in html and "<mark>" in html
     html = client.get("/").text
-    assert "<strong>CASS</strong> — corpus du 2026-11-25" in html and SOURCE in html
-    assert 'action="/cass/decisions"' in html
+    assert '<a href="/cass/decisions">Cour de cassation (CASS)</a>' in html and SOURCE in html
+    assert "Corpus du 2026-11-25 · 44 décisions" in html
 
 
 def test_web_constit_unchanged(client):

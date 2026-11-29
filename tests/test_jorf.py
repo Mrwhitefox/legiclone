@@ -141,6 +141,22 @@ def test_search(store):
     assert store.search_articles("Sancy", cid=LOI_1985) == []
 
 
+def test_search_counts(store):
+    assert store.search_texts_count("radio temporaire") == 1
+    assert store.search_texts_count("radio temporaire", nature="LOI") == 0
+    assert store.search_articles_count("Sancy FM") == len(store.search_articles("Sancy FM", limit=100)) == 3
+    assert store.search_articles_count("Sancy FM", cap=1) == 2
+    assert store.search_articles_count("Sancy", cid=LOI_1985) == 0
+    with pytest.raises(ValueError):
+        store.search_texts_count(" ")
+
+
+def test_document_count_and_latest(store):
+    assert store.document_count() == 58 and store.document_label == "textes"
+    assert store.latest() == store.find_texts(limit=3)
+    assert len(store.latest(5)) == 5
+
+
 def test_search_unavailable(jorf_import):
     from legiclone.store.legi import SearchUnavailable
 
@@ -148,6 +164,8 @@ def test_search_unavailable(jorf_import):
         assert not s.search_available
         with pytest.raises(SearchUnavailable):
             s.search_texts("radio")
+        with pytest.raises(SearchUnavailable):
+            s.search_articles_count("radio")
 
 
 # REST API
@@ -244,7 +262,7 @@ def page(client, url, status=200, **params):
 
 def test_web_text_page(client):
     html = page(client, f"/jorf/textes/{ARCOM}")
-    assert "<h1>Décision n°2026-CF-06 du 9 novembre 2026</h1>" in html and "<dd>RCAR2631668S</dd>" in html
+    assert "<h1>Décision n°2026-CF-06 du 9 novembre 2026</h1>" in html and '<dd><code class="id">RCAR2631668S</code>' in html
     assert f'href="/jorf/jo/{JO_2026}"' in html and "Sancy FM" in html and "S. BADER-KOZA" in html
     assert f'href="/jorf/textes/{ARCOM}?section={ARCOM_ANNEXE}"' in html
     assert not VERSIONED.search(html), VERSIONED.search(html)
@@ -291,11 +309,13 @@ def test_web_search_and_site_home(client):
     html = page(client, "/recherche", q="Sancy FM", type="jorf-articles")
     assert f"/jorf/articles/{ARCOM_ANNEXE_ART}" in html and 'type="date"' not in html
     html = client.get("/").text
-    assert "<strong>JORF</strong> — corpus du 2026-11-29" in html and 'action="/jorf"' in html
-    assert 'value="jorf-articles"' in html
+    assert '<a href="/jorf">Journal officiel (JORF)</a>' in html and "Corpus du 2026-11-29" in html
+    assert "Textes et numéros du JO →" in html and html.count('<li><a href="/jorf/textes/JORFTEXT') == 3  # latest
+    html = page(client, "/recherche", q="radio temporaire")
+    assert 'type=jorf-articles"' in html and f"/jorf/textes/{ARCOM}" in html
 
 
 def test_web_without_jorf(make_full_app):
     with TestClient(make_full_app()) as c:
         assert c.get("/jorf").status_code == 404
-        assert 'value="jorf-textes"' not in c.get("/").text
+        assert 'href="/jorf"' not in c.get("/").text

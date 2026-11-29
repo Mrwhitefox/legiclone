@@ -4,10 +4,14 @@
 {%- if o.valid_until %} au {{ o.valid_until }}{% else %}, sans date de fin{% endif %}</span>
 {%- endmacro %}
 
-{% macro id(value) -%}<code class="id">{{ value }}</code>{%- endmacro %}
+{# A DILA identifier, with a button to copy it (app.js); `copy=false` inside a link. #}
+{% macro id(value, copy=true) -%}<code class="id">{{ value }}</code>
+{%- if copy %}<button type="button" class="copy" data-copy="{{ value }}" aria-label="Copier l'identifiant {{ value }}">Copier</button>{% endif %}
+{%- endmacro %}
 
-{% macro date_field(at) -%}
-<label>Date de vigueur <input type="date" name="date" value="{{ at or '' }}"></label>
+{# `form`: id of the form the field belongs to, when it stands outside it. #}
+{% macro date_field(at, form=none) -%}
+<label>Date de vigueur <input type="date" name="date" value="{{ at or '' }}"{% if form %} form="{{ form }}"{% endif %}></label>
 <small>Vide : aujourd'hui.</small>
 {%- endmacro %}
 
@@ -50,21 +54,40 @@
 {%- endmacro %}
 
 {# Heading of a decision or hit: its DILA title in a "titled" fonds (CASS, JADE), else number, nature and date. #}
-{% macro decision_heading(d) -%}
+{% macro decision_heading(d, titled=false) -%}
 {% if titled and d.title %}{{ d.title }}{% else %}Décision{% if d.number %} n° {{ d.number }}{% endif %}{% if d.nature %} {{ d.nature }}{% endif %}{% if d.date %} du {{ d.date }}{% else %}, date inconnue{% endif %}{% endif %}
 {%- endmacro %}
 
 {# A decision in a list: heading, identifier, solution; no state, no validity (ADR 0005). #}
-{% macro decision_hit(h, key) -%}
-<a href="/{{ key }}/decisions/{{ h.id|path }}">{{ decision_heading(h) }}</a>
-<div class="meta">{{ id(h.id) }}{% if titled and h.number %} — {{ case_label }} {{ h.number }}{% endif %}{% if h.solution %} — {{ h.solution }}{% endif %}</div>
-{% if h.title and not titled %}<p>{{ h.title }}</p>{% endif %}
+{% macro decision_hit(h, store) -%}
+<a href="/{{ store.corpus.key }}/decisions/{{ h.id|path }}">{{ decision_heading(h, store.titled) }}</a>
+<div class="meta">{{ id(h.id) }}{% if store.titled and h.number %} — {{ store.case_label }} {{ h.number }}{% endif %}{% if h.solution %} — {{ h.solution }}{% endif %}</div>
+{% if h.title and not store.titled %}<p>{{ h.title }}</p>{% endif %}
 {% if h.excerpt %}<p class="excerpt">{{ h.excerpt|excerpt }}</p>{% endif %}
 {%- endmacro %}
 
-{# Where to search: LEGI articles or titles, or a fonds of decisions. #}
-{% macro search_types(selected) -%}
-{% for value, label in search_choices %}
-<label><input type="radio" name="type" value="{{ value }}"{% if value == selected %} checked{% endif %}> {{ label }}</label>
-{% endfor %}
+{# A code in a list, with its pin button (app.js); `dated`: link to its version (not in force). #}
+{% macro code_item(c, dated=false) -%}
+<li data-cid="{{ c.cid }}" data-title="{{ c.title or c.cid }}"><a href="/legi/textes/{{ c.cid|path }}{% if dated %}{{ qs(date=c.valid_from) }}{% endif %}">{{ c.title or c.cid }}</a>
+  {%- if dated %} {{ id(c.cid) }} {{ validity(c) }}{% endif %}
+  <button type="button" class="pin" aria-pressed="false" aria-label="Épingler {{ c.title or c.cid }}" title="Épingler">★</button></li>
+{%- endmacro %}
+
+{# The search bar (home page, search page): `input#q`, the date option (LEGI), the syntax hint. #}
+{% macro search_bar(q='', type=none, at=none, dates=true, open=false) -%}
+<div class="hero">
+  <form id="search" action="/recherche" method="get" role="search">
+    <input type="search" id="q" name="q" value="{{ q or '' }}" required aria-label="Rechercher dans tous les fonds"
+           placeholder="dommage autrui, &quot;force majeure&quot;, LEGIARTI…, 07-21.881…">
+    {% if type and type != 'tout' %}<input type="hidden" name="type" value="{{ type }}">{% endif %}
+    <button>Rechercher</button>
+  </form>
+  {% if dates %}
+  <details class="options"{% if open or at %} open{% endif %}><summary>Options</summary>
+    {{ date_field(at, form="search") }} <small>(articles et textes LEGI)</small>
+  </details>
+  {% elif at %}<input type="hidden" name="date" value="{{ at }}" form="search">{% endif %}
+  <p class="hint">Tous les mots sont requis ; des « guillemets » cherchent une expression exacte.
+    On peut aussi coller un identifiant (LEGIARTI…, JORFTEXT…, NOR, ECLI, n° de pourvoi ou de requête, « 2010-1 QPC »).</p>
+</div>
 {%- endmacro %}

@@ -5,25 +5,35 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{% endblock %} — LegiClone</title>
 <link rel="preload" href="/static/fonts/Marianne-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/static/theme.js"></script>
 <link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+{% block head %}{% endblock %}
 </head>
-<body>
+<body{% if body_class %} class="{{ body_class }}"{% endif %}>
 <header>
   <a class="brand" href="/">LegiClone</a>
+  <div class="header-tools">
+  {% if body_class not in ("home", "search") %}
   <form class="quick" action="/recherche" method="get" role="search">
-    <input type="search" name="q" value="{{ q or '' }}" placeholder="Rechercher dans les articles" aria-label="Recherche">
+    <input type="search" id="q" name="q" value="{{ q or '' }}" placeholder="Rechercher, ou coller un identifiant (/)" aria-label="Rechercher dans tous les fonds">
     <button>Rechercher</button>
   </form>
+  {% endif %}
+  <button type="button" class="theme-toggle" data-theme-toggle hidden aria-label="Changer de thème">☾</button>
+  </div>
 </header>
 <main>
 {% block main %}{% endblock %}
 </main>
 <footer>
+  <p>
   {% if page_fonds -%}
   Source : {{ corpus.source }}.
   {%- else -%}
   Sources : {% for c in corpora %}{{ c.source }}{{ " ; " if not loop.last else "." }}{% endfor %}
-  {%- endif %} Miroir hors ligne, lecture seule — seule la publication officielle fait foi.
+  {%- endif %} Miroir hors ligne, lecture seule — seule la publication officielle fait foi.</p>
+  <p><a href="/api/openapi.json">API REST</a> · <a href="/aide/mcp">Utiliser avec une IA (MCP)</a></p>
 </footer>
 </body>
 </html>

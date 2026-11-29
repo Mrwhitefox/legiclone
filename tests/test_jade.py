@@ -103,6 +103,17 @@ def test_search(store):
     assert store.search("permis de construire", "TC") == []
 
 
+def test_search_count_document_count_latest(store):
+    assert store.search_count("permis de construire", "caa") == len(
+        store.search("permis de construire", "CAA", limit=100)) == 8  # degree, case ignored
+    assert store.search_count("permis de construire", "TC") == 0
+    assert store.search_count("permis de construire", cap=2) == 3
+    with pytest.raises(ValueError):
+        store.search_count("")
+    assert store.document_count() == 87 and store.document_label == "décisions"
+    assert store.latest(2) == store.recent(limit=2)
+
+
 def test_search_unavailable(jade_import):
     from legiclone.store.legi import SearchUnavailable
 
@@ -218,8 +229,8 @@ def test_web_search_and_home(client):
     html = page(client, "/recherche", q="permis de construire", type="jade")
     assert f"/jade/decisions/{PERMIS}" in html and "<mark>" in html
     html = client.get("/").text
-    assert "<strong>JADE</strong> — corpus du 2026-11-28" in html and SOURCE in html
-    assert 'action="/jade/decisions"' in html
+    assert "Conseil d&#39;État et juridictions administratives (JADE)</a>" in html and SOURCE in html
+    assert "Corpus du 2026-11-28" in html and 'href="/jade/decisions"' in html
 
 
 def test_web_cass_unchanged(make_full_app):

@@ -125,6 +125,7 @@ def create_app(library, host="127.0.0.1"):
         responses={404: {"model": Error}, 422: {"model": Error}},
     )
     app.state.library = library
+    app.state.mcp = mcp  # its tools are listed on the help page (/aide/mcp)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):

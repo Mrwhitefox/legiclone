@@ -75,6 +75,8 @@ Codes d'erreur : 404 (introuvable), 422 (paramètre ou date invalide), 503 (inde
 ## Serveur MCP
 
 Le même processus sert le serveur MCP sur `http://127.0.0.1:8000/mcp` (transport *Streamable HTTP*, sans session, réponses JSON).
+La page `/aide/mcp` du site (lien « Utiliser avec une IA (MCP) » en pied de page) donne l'adresse exacte du serveur,
+la configuration de Claude Code, de Claude Desktop et des autres clients, et la liste des outils exposés.
 Exemple de configuration d'un client MCP :
 
 ```json

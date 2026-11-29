@@ -1,41 +1,49 @@
 {% extends "base.html" %}
-{% from "_macros.html" import validity, id, date_field, decision_hit, search_types with context %}
-{% from "_jorf.html" import text_hit with context %}
+{% from "_macros.html" import search_bar %}
+{% from "_search.html" import search_hit %}
 {% block title %}Recherche{% if q %} : {{ q }}{% endif %}{% endblock %}
 {% block main %}
-<h1>Recherche</h1>
-<form class="search" action="/recherche" method="get">
-  <p><label>Rechercher <input type="search" name="q" value="{{ q }}" required></label></p>
-  <p>{{ search_types(type) }}</p>
-  {% if corpus and corpus.key == 'legi' %}<p>{{ date_field(at) }}</p>{% endif %}
-  <p><button>Rechercher</button></p>
-</form>
+<h1 class="visually-hidden">Recherche</h1>
+{{ search_bar(q, type, at, dates=show_dates, open=source and source.dated) }}
+
+{% macro tab_badge(s) -%}
+{% if s.unavailable %} <span class="badge badge-warn" title="Index plein texte absent ou périmé">indisponible</span>
+{%- elif s.count is not none %} <span class="count">{{ s.count|count }}</span>{% endif %}
+{%- endmacro %}
+
+{% if q.strip() and not error %}
+<nav class="tabs" aria-label="Où chercher">
+  <a href="/recherche{{ qs(q=q, date=at) }}"{% if type == 'tout' %} aria-current="page"{% endif %}>Tout</a>
+  {% for s in sources %}
+  <a href="/recherche{{ qs(q=q, type=s.type, date=at) }}" title="{{ s.title }}"
+     {%- if s.type == type %} aria-current="page"{% endif %}{% if s.count == 0 or s.unavailable %} class="empty"{% endif %}>{{ s.label }}{{ tab_badge(s) }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
 
 {% if error %}<p class="warning">{{ error }}</p>
-{% elif q and not hits %}<p>Aucun résultat{% if page > 1 %} sur cette page{% endif %}.</p>
-{% elif hits %}
-<p>Fonds {{ corpus.fonds }}, corpus du {{ corpus.corpus_date }}.</p>
-<ol class="hits" start="{{ (page - 1) * 20 + 1 }}">
-{% for h in hits %}
-  <li>
-  {% if jorf and type == "jorf-textes" %}
-    {{ text_hit(h) }}
-  {% elif jorf %}
-    <a href="/jorf/articles/{{ h.id|path }}">Article{% if h.num %} {{ h.num }}{% endif %}{% if h.text_title %} — {{ h.text_title }}{% endif %}</a>
-    <div class="meta">{{ id(h.id) }} — {% if h.publication_date %}publié le {{ h.publication_date }}{% else %}date de publication inconnue{% endif %}</div>
-    <p class="excerpt">{{ h.excerpt|excerpt }}</p>
-  {% elif decisions %}
-    {{ decision_hit(h, corpus.key) }}
-  {% elif type == 'textes' %}
-    <a href="{{ base }}/textes/{{ h.cid|path }}{{ qs(date=at) }}">{{ h.title }}</a>
-    <div class="meta">{{ id(h.id) }} {{ validity(h) }}</div>
+{% elif not q.strip() %}<p>Saisir des mots à rechercher dans tous les fonds chargés.</p>
+{% elif type == 'tout' %}
+<div class="synthesis">
+{% for s in sources if s.count or s.unavailable %}
+<section>
+  <h2>{{ s.title }}{{ tab_badge(s) }}</h2>
+  <p class="meta">{{ s.store.corpus.source }}.</p>
+  {% if s.unavailable %}<p class="warning">Recherche plein texte {{ s.store.corpus.fonds }} indisponible : index absent ou périmé.</p>
   {% else %}
-    <a href="{{ base }}/articles/{{ h.id|path }}">Article {{ h.num or '(sans numéro)' }}{% if h.text_title %} — {{ h.text_title }}{% endif %}</a>
-    <div class="meta">{{ id(h.id) }} {{ validity(h) }}</div>
-    <p class="excerpt">{{ h.excerpt|excerpt }}</p>
+  <ol class="hits">{% for h in s.hits %}<li>{{ search_hit(h, s, at) }}</li>{% endfor %}</ol>
+  <a href="/recherche{{ qs(q=q, type=s.type, date=at) }}">Voir {% if s.count == 1 %}le résultat{% else %}les {{ s.count|count }} résultats{% endif %} →</a>
   {% endif %}
-  </li>
+</section>
+{% else %}
+<p>Aucun résultat dans les fonds chargés.</p>
 {% endfor %}
+</div>
+{% elif not hits %}<p>Aucun résultat{% if page > 1 %} sur cette page{% endif %}.</p>
+{% else %}
+<p class="meta">Fonds {{ corpus.fonds }}, corpus du {{ corpus.corpus_date }}{% if source.dated and at %} — versions en vigueur le {{ at }}{% endif %}.</p>
+<ol class="hits" start="{{ (page - 1) * 20 + 1 }}"{% if next_url %} data-next="{{ next_url }}"{% endif %}>
+{% include "_hits.html" %}
 </ol>
 <nav class="pages">
   {% if page > 1 %}<a href="/recherche{{ qs(q=q, type=type, date=at, page=page - 1) }}">← Page précédente</a>{% endif %}

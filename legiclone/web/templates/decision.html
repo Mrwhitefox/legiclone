@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import id, decision_heading with context %}
-{% block title %}{{ decision_heading(d) }}{% endblock %}
+{% block title %}{{ decision_heading(d, titled) }}{% endblock %}
+{% block head %}<meta name="lc-doc" content="{{ decision_heading(d, titled) }}" data-id="{{ d.id }}">{% endblock %}
 {% block main %}
-<nav class="crumbs"><a href="{{ base }}/decisions">{{ corpus.fonds }}</a>{% if d.nature %} › <a href="{{ base }}/decisions{{ qs(nature=d.nature) }}">{{ d.nature }}</a>{% endif %}</nav>
-<h1>{{ decision_heading(d) }}</h1>
+<nav class="crumbs"><a href="/">Accueil</a> › <a href="{{ base }}/decisions">{{ corpus.fonds }}</a>{% if d.nature %} › <a href="{{ base }}/decisions{{ qs(nature=d.nature) }}">{{ d.nature }}</a>{% endif %}</nav>
+<h1>{{ decision_heading(d, titled) }}</h1>
 {% if d.title and not titled %}<p class="full-title">{{ d.title }}</p>{% endif %}
 <dl class="meta">
   <dt>Identifiant</dt><dd>{{ id(d.id) }}</dd>

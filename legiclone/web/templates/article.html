@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% from "_macros.html" import validity, id, date_field with context %}
 {% block title %}Article {{ article.num or article.id }}{% if article.text_title %} — {{ article.text_title }}{% endif %}{% endblock %}
+{% block head %}<meta name="lc-doc" content="Article {{ article.num or article.id }}{% if article.text_title %} — {{ article.text_title }}{% endif %}" data-id="{{ article.id }}">{% endblock %}
 {% block main %}
-<nav class="crumbs" aria-label="Position dans le texte"><a href="{{ base }}/textes/{{ article.cid|path }}{{ qs(date=at) }}">{{ article.text_title or article.cid }}</a>
+<nav class="crumbs" aria-label="Position dans le texte"><a href="/">Accueil</a> › <a href="/legi/codes">{{ corpus.fonds }}</a> › <a href="{{ base }}/textes/{{ article.cid|path }}{{ qs(date=at) }}">{{ article.text_title or article.cid }}</a>
 {%- if section %}{% for a in section.ancestors + (section,) %} › <a href="{{ base }}/textes/{{ article.cid|path }}{{ qs(date=section_at, section=a.id) }}">{{ a.num or a.title or a.id }}</a>{% endfor %}{% endif %}</nav>
 <h1>Article {{ article.num or '(sans numéro)' }}</h1>
 <dl class="meta">
@@ -24,7 +25,7 @@
 <ol class="history">
 {% for v in history %}
   <li{% if v.id == article.id %} class="current"{% endif %}>
-    {% if v.id == article.id %}{{ id(v.id) }}{% else %}<a href="{{ base }}/articles/{{ v.id|path }}">{{ id(v.id) }}</a>{% endif %}
+    {% if v.id == article.id %}{{ id(v.id) }}{% else %}<a href="{{ base }}/articles/{{ v.id|path }}">{{ id(v.id, copy=false) }}</a>{% endif %}
     {{ validity(v) }}</li>
 {% endfor %}
 </ol>

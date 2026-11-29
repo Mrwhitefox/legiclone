@@ -67,6 +67,11 @@ Proche de LEGI (articles, sections) mais sans consolidation, et le plus volumine
 *Terminé quand* les tests passent, l'import complet du fonds réussit sur les vraies archives,
 et le fonds est consultable et cherchable par le web, l'API et le MCP.
 
+### 5.6 Refonte de l’interface web ✅
+Fait (2026-11-29, ADR 0010) : recherche unique tous fonds (vue « Tout », onglets avec compteurs, défilement infini),
+ouverture directe par identifiant (LEGIARTI…, NOR, ECLI, pourvoi…), accueil en tuiles, codes épinglés et historique locaux,
+page `/legi/codes`, aide MCP `/aide/mcp`, style inspiré du DSFR, JavaScript local en amélioration progressive.
+
 ## Étape 6 — Intégration continue et publication
 - Chaque PR : linter + tests.
 - Chaque version : images Docker publiées + archive `docker save` jointe à la release.

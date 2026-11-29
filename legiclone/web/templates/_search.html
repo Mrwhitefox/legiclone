@@ -1,0 +1,21 @@
+{# A result of the common search, as found in `source` (a tab of the search page). #}
+{% from "_macros.html" import id, validity, decision_hit %}
+{% from "_jorf.html" import text_hit %}
+{% macro search_hit(h, source, at) -%}
+{% if source.type == "jorf-textes" %}
+  {{ text_hit(h) }}
+{% elif source.type == "jorf-articles" %}
+  <a href="/jorf/articles/{{ h.id|path }}">Article{% if h.num %} {{ h.num }}{% endif %}{% if h.text_title %} — {{ h.text_title }}{% endif %}</a>
+  <div class="meta">{{ id(h.id) }} — {% if h.publication_date %}publié le {{ h.publication_date }}{% else %}date de publication inconnue{% endif %}</div>
+  <p class="excerpt">{{ h.excerpt|excerpt }}</p>
+{% elif source.type == "textes" %}
+  <a href="/legi/textes/{{ h.cid|path }}{{ qs(date=at) }}">{{ h.title }}</a>
+  <div class="meta">{{ id(h.id) }} {{ validity(h) }}</div>
+{% elif source.type == "articles" %}
+  <a href="/legi/articles/{{ h.id|path }}">Article {{ h.num or '(sans numéro)' }}{% if h.text_title %} — {{ h.text_title }}{% endif %}</a>
+  <div class="meta">{{ id(h.id) }} {{ validity(h) }}</div>
+  <p class="excerpt">{{ h.excerpt|excerpt }}</p>
+{% else %}
+  {{ decision_hit(h, source.store) }}
+{% endif %}
+{%- endmacro %}

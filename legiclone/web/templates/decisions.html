@@ -1,21 +1,21 @@
 {% extends "base.html" %}
-{% from "_macros.html" import decision_hit with context %}
 {% block title %}Décisions {{ corpus.fonds }}{% if number %} n° {{ number }}{% endif %}{% endblock %}
 {% block main %}
+<nav class="crumbs"><a href="/">Accueil</a> › {{ corpus.fonds }}</nav>
 <h1>Décisions ({{ corpus.fonds }})</h1>
-<form class="search" action="{{ base }}/decisions" method="get">
-  <p><label>Numéro <input type="search" name="numero" value="{{ number or '' }}" placeholder="{{ number_hint }}"></label>
+<form class="inline" action="{{ base }}/decisions" method="get">
+  <label>Numéro <input type="search" name="numero" value="{{ number or '' }}" placeholder="{{ number_hint }}"></label>
   <label>{{ nature_label }} <select name="nature"><option value="">toutes</option>
     {% for n, count in natures %}<option value="{{ n }}"{% if n == nature %} selected{% endif %}>{{ n }} ({{ count }})</option>{% endfor %}
   </select></label>
-  <button>Afficher</button></p>
+  <button>Afficher</button>
 </form>
 {% if error %}<p class="warning">{{ error }}</p>
 {% elif not hits %}<p>Aucune décision{% if number %} portant le numéro « {{ number }} »{% endif %}{% if page > 1 %} sur cette page{% endif %}.</p>
 {% else %}
 {% if number %}<p>{{ hits|length }} décisions portent ce numéro.</p>{% else %}<p>Les plus récentes d'abord.</p>{% endif %}
-<ol class="hits" start="{{ (page - 1) * 20 + 1 }}">
-{% for h in hits %}<li>{{ decision_hit(h, corpus.key) }}</li>{% endfor %}
+<ol class="hits" start="{{ (page - 1) * 20 + 1 }}"{% if next_url %} data-next="{{ next_url }}"{% endif %}>
+{% include "_hits.html" %}
 </ol>
 <nav class="pages">
   {% if page > 1 %}<a href="{{ base }}/decisions{{ qs(nature=nature, page=page - 1) }}">← Page précédente</a>{% endif %}

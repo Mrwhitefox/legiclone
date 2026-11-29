@@ -9,7 +9,6 @@ A decision is found by its application number(s) (`requetes`), its ECLI or its r
 from legiclone.importers.jade import FTS_SCHEMA_VERSION, JADE_INDEXES, JadeImportError, read_corpus
 from legiclone.models import Decision, DecisionHit, Document
 from legiclone.store.decisions import DecisionStore, page
-from legiclone.store.legi import SearchUnavailable, fts_query
 from legiclone.text import html_to_text
 
 _HIT_COLS = "id, degre, numero, date_dec, titre, solution"
@@ -31,6 +30,10 @@ class JadeStore(DecisionStore):
     number_hint = "requête 519471, 26NT02677, ECLI…"
     nature_label = "Degré"
     case_label = "requête"
+    nature_column = "degre"
+
+    def _nature_value(self, nature):
+        return nature.upper()
 
     # Common model (ADR 0005)
 
@@ -111,14 +114,9 @@ class JadeStore(DecisionStore):
 
     def search(self, query, nature=None, limit=20, offset=0):
         """Decisions whose title, headnotes or text match all terms of `query`, best first."""
-        if self._fts is None:
-            raise SearchUnavailable(self._fts_error)
-        sql = ("SELECT id, degre, numero, date_dec, titre, solution,"
-               " snippet(decisions_fts, -1, '**', '**', '…', 24) FROM decisions_fts WHERE decisions_fts MATCH ?")
-        args = [fts_query(query)]
-        if nature is not None:
-            sql += " AND degre = ?"
-            args.append(nature.upper())
+        sql, args = self._match_decisions(
+            "id, degre, numero, date_dec, titre, solution, snippet(decisions_fts, -1, '**', '**', '…', 24)",
+            query, nature)
         sql += " ORDER BY rank LIMIT ? OFFSET ?"
         return self._hits(self._fts.execute(sql, [*args, *page(limit, offset)]).fetchall())
 

@@ -5,7 +5,7 @@
 {% macro legi_versions(versions) -%}
 {% if versions %}<p class="meta">Version consolidée (LEGI) :
 {% for v in versions %}
-  {% if v.in_legi %}<a href="/legi/{% if v.id.startswith('LEGIARTI') %}articles/{{ v.id|path }}{% else %}textes/{{ v.cid|path }}{% endif %}">{{ id(v.id) }}</a>
+  {% if v.in_legi %}<a href="/legi/{% if v.id.startswith('LEGIARTI') %}articles/{{ v.id|path }}{% else %}textes/{{ v.cid|path }}{% endif %}">{{ id(v.id, copy=false) }}</a>
   {{ validity(v) }} <small>(fonds LEGI, corpus du {{ v.legi_corpus_date }})</small>
   {%- else %}{{ id(v.id) }} <small>(absente du fonds LEGI chargé)</small>{% endif %}{{ " ;" if not loop.last }}
 {% endfor %}</p>{% endif %}
@@ -30,7 +30,7 @@
   <li class="section"><a href="/jorf/textes/{{ cid|path }}{{ qs(section=e.id) }}">{{ section_title(e) }}</a>
     {%- if n.children %}{{ tree(n.children, cid) }}{% endif %}</li>
   {% else %}
-  <li class="article"><a href="/jorf/articles/{{ e.id|path }}">Article{% if e.num %} {{ e.num }}{% else %} {{ id(e.id) }}{% endif %}</a></li>
+  <li class="article"><a href="/jorf/articles/{{ e.id|path }}">Article{% if e.num %} {{ e.num }}{% else %} {{ id(e.id, copy=false) }}{% endif %}</a></li>
   {% endif %}
 {% endfor %}
 </ul>
