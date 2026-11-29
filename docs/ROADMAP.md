@@ -42,7 +42,7 @@ Fait : `Document` et `Library` (`legiclone.store`), enveloppe `fonds/source/corp
 Petit fonds à la structure simple : valide le modèle « décision » à moindre coût.
 Fait (2026-11-29) : fixture, importeur `legiclone.importers.constit`, index et plein texte, `ConstitStore`, routes `/api/constit/…`,
 outils MCP `get_decision`, `find_decisions`, `search_decisions` (communs aux fonds de décisions), pages `/constit/decisions…`.
-Import complet réussi sur les vraies archives (corpus du 2026-11-23). Reste : `sync` et `import bundle` ne traitent encore que LEGI.
+Import complet réussi sur les vraies archives (corpus du 2026-11-23). `sync` et `import bundle` traitent LEGI et CONSTIT.
 
 ### 5.3 CASS, puis 5.4 JADE
 Décisions de justice : réutilisent l'essentiel de l'importeur et du modèle de 5.2.

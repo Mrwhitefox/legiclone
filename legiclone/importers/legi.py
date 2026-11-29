@@ -62,12 +62,21 @@ def run_legi_py(db_path, tarballs_dir, quiet=False):
         raise LegiImportError(f"legi.py a échoué (code {result.returncode}). {detail}".strip())
 
 
+# `legi.download` reads its DILA directory (`DILA_LEGI_DIR`) when called: other fonds reuse it.
+_DOWNLOAD = "import sys, legi.download as d; d.DILA_LEGI_DIR = sys.argv[2]; d.download_legi(sys.argv[1])"
+
+
+def download_dila(tarballs_dir, dila_dir):
+    """Download the archives of `dila_dir` (`/LEGI`, `/CONSTIT`…) missing from `tarballs_dir`, with legi.py's
+    downloader (resumes `.part` files). Connected side only (`sync`). Returns the process exit code."""
+    os.makedirs(tarballs_dir, exist_ok=True)
+    return subprocess.run([sys.executable, "-c", _DOWNLOAD, str(tarballs_dir), dila_dir]).returncode
+
+
 def download_legi(tarballs_dir):
     """Download the missing LEGI archives from the DILA server (connected side only, `sync`)."""
-    os.makedirs(tarballs_dir, exist_ok=True)
-    result = subprocess.run([sys.executable, "-m", "legi.download", str(tarballs_dir)])
-    if result.returncode != 0:
-        raise LegiImportError(f"Téléchargement des archives LEGI impossible (code {result.returncode}).")
+    if code := download_dila(tarballs_dir, "/LEGI"):
+        raise LegiImportError(f"Téléchargement des archives LEGI impossible (code {code}).")
 
 
 def check_schema(conn):

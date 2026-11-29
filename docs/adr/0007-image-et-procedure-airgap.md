@@ -51,4 +51,6 @@ Deux contraintes viennent de legi.py :
 - Chaque mise à jour transfère l'archive globale complète.
 - L'import se fait service arrêté (`docker compose stop app`), puis le service est redémarré : le noyau lit la date du corpus à l'ouverture.
 - La version de LegiClone est définie dans `pyproject.toml` et `legiclone.__version__` (un test vérifie leur égalité). Elle donne aussi le tag de l'image.
-- Les autres fonds (étape 5) ajouteront leur répertoire au bundle (`jorf/`, `cass/`…) et leur entrée dans `MANIFEST.json`.
+- Les autres fonds (étape 5) ajoutent leur répertoire au bundle (`jorf/`, `cass/`…) et leur entrée dans `MANIFEST.json`.
+  Fait pour CONSTIT (2026-11-29) : registre `FONDS_SPECS` de `legiclone.bundle`, `sync --fonds`,
+  `import bundle --data-dir` (une base par fonds, ADR 0008). Le format du bundle reste `1` : un bundle LEGI seul reste valide.

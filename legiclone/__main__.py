@@ -29,14 +29,16 @@ def main(argv=None):
     signers = os.environ.get("LEGICLONE_ALLOWED_SIGNERS")
     bundle.add_argument("--allowed-signers", default=signers, required=signers is None,
                         help="fichier des signataires autorisés (ssh-keygen ; variable LEGICLONE_ALLOWED_SIGNERS)")
-    bundle.add_argument("--db", default=f"{data}/legi.sqlite")
-    bundle.add_argument("--fts", default=f"{data}/legi-fts.sqlite")
+    bundle.add_argument("--data-dir", default=data,
+                        help="répertoire des bases de fonds à écrire (<fonds>.sqlite, <fonds>-fts.sqlite)")
 
     sync = sub.add_parser("sync", help="télécharger les archives DILA et produire un bundle signé (côté connecté)")
     sync.add_argument("--key", required=True, help="clé privée SSH de signature")
     sync.add_argument("--tarballs", default=f"{data}/tarballs")
     sync.add_argument("--out", default=f"{data}/bundles")
     sync.add_argument("--no-download", action="store_true", help="ne rien télécharger, signer les archives présentes")
+    sync.add_argument("--fonds", type=_fonds_list,
+                      help="fonds du bundle, séparés par des virgules, par ex. legi,constit (défaut : tous)")
 
     serve = sub.add_parser("serve", help="servir le site web, l'API REST et le serveur MCP")
     serve.add_argument("--data-dir", default=data,
@@ -81,15 +83,28 @@ def _import_constit(args):
     return 0
 
 
+def _fonds_list(value):
+    from legiclone.bundle import ALL_FONDS
+
+    fonds = list(dict.fromkeys(f.strip().lower() for f in value.split(",") if f.strip()))
+    if not fonds or set(fonds) - set(ALL_FONDS):
+        raise argparse.ArgumentTypeError(f"fonds attendus parmi {', '.join(ALL_FONDS)} : {value!r}")
+    return fonds
+
+
 def _sync(args):
-    from legiclone.bundle import BundleError, build_bundle
+    from legiclone.bundle import ALL_FONDS, IMPORT_ERRORS, BundleError, build_bundle
+    from legiclone.importers.constit import download_constit
     from legiclone.importers.legi import download_legi
 
+    downloads = {"legi": download_legi, "constit": download_constit}
+    fonds = args.fonds or ALL_FONDS
     try:
         if not args.no_download:
-            download_legi(args.tarballs)
-        path = build_bundle(args.tarballs, args.out, args.key)
-    except (BundleError, LegiImportError) as e:
+            for name in fonds:
+                downloads[name](args.tarballs)
+        path = build_bundle(args.tarballs, args.out, args.key, fonds)
+    except (BundleError, *IMPORT_ERRORS) as e:
         print(f"Échec de sync : {e}", file=sys.stderr)
         return 1
     print(f"Bundle signé : {path}")
@@ -97,20 +112,21 @@ def _sync(args):
 
 
 def _import_bundle(args):
-    from legiclone.bundle import BundleError, import_bundle
+    from legiclone.bundle import IMPORT_ERRORS, BundleError, import_bundle
 
     start = time.monotonic()
     try:
-        manifest, corpus = import_bundle(args.bundle, args.allowed_signers, args.db, args.fts)
+        manifest, corpora = import_bundle(args.bundle, args.allowed_signers, args.data_dir)
     except BundleError as e:
         print(f"Bundle refusé : {e}", file=sys.stderr)
         return 1
-    except LegiImportError as e:
+    except IMPORT_ERRORS as e:
         print(f"Échec de l'import : {e}", file=sys.stderr)
         return 1
     print(f"Bundle vérifié (LegiClone {manifest['legiclone_version']}, créé le {manifest['created_at']}).")
-    print(f"Import LEGI terminé : corpus du {corpus.corpus_date} ({corpus.last_update}), "
-          f"{time.monotonic() - start:.0f} s.")
+    for corpus in corpora.values():
+        print(f"Import {corpus.fonds} terminé : corpus du {corpus.corpus_date} ({corpus.last_update}).")
+    print(f"Durée : {time.monotonic() - start:.0f} s.")
     return 0
 
 

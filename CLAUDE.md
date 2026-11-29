@@ -36,6 +36,7 @@ Deux interfaces : web (humains), API REST + serveur MCP (IA). Feuille de route :
 - Site web, API REST et serveur MCP (`/mcp`) : `docker compose run --rm dev python -m legiclone serve` (ouvre chaque fonds `data/<fonds>.sqlite` + `data/<fonds>-fts.sqlite` présent, ADR 0008).
 - Régénérer la fixture LEGI : `docker compose run --rm dev python scripts/make_legi_fixture.py`
 - Régénérer la fixture CONSTIT : `docker compose run --rm dev python scripts/make_constit_fixture.py` (`--stats` : décompte par nature).
-- Procédure airgap (ADR 0007, `docs/INSTALL.md`) : `sync` (seul accès réseau) produit un bundle signé ; `import bundle <rép.>` le vérifie puis l'importe.
+- Procédure airgap (ADR 0007, `docs/INSTALL.md`) : `sync [--fonds legi,constit]` (seul accès réseau) produit un bundle signé de tous les fonds ;
+  `import bundle <rép.> [--data-dir …]` le vérifie puis importe chacun de ses fonds.
   Image de production : cible `prod` du `Dockerfile`, service compose `app`. Test complet sans réseau, sur l'hôte : `scripts/airgap-test.sh`.
 - Version : `pyproject.toml` et `legiclone/__init__.py` (`__version__`), à modifier ensemble.

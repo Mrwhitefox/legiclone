@@ -42,6 +42,13 @@ Si l'étape « Socle commun » (5.1) n'est pas terminée, le signaler et s'arrê
   pour une décision, la date de la décision (pas d'état ni de vigueur).
 - Mettre à jour le README (routes) et `CLAUDE.md` (commande d'import du fonds).
 
+## 7. Procédure airgap
+- `download_<fonds>` dans l'importeur : appelle `legiclone.importers.legi.download_dila(tarballs, "/<FONDS>")`
+  (seul module autorisé à lancer legi.py, ADR 0004).
+- Entrée dans `FONDS_SPECS` (`legiclone/bundle.py`) : regex des archives globale et delta, import, exception ;
+  le téléchargement dans `_sync` (`legiclone/__main__.py`).
+- Tests de `tests/test_bundle.py` (fixture `tarballs`, `ARCHIVES`) et contrôle du fonds dans `scripts/airgap-test.sh`.
+
 ## Fin
 - Lancer `docker compose run --rm dev python -m pytest`.
 - Demander à l'utilisateur de lancer l'import complet sur les vraies archives.
@@ -75,4 +82,5 @@ Si l'étape « Socle commun » (5.1) n'est pas terminée, le signaler et s'arrê
   Un nouveau fonds de décisions n'a qu'à fournir un store qui suit `ConstitStore`.
 - **Pièges de test** : les pages web ne doivent contenir aucune URL externe (le test `REMOTE`), donc `URL_CC` est absente du web.
   Vérifier les hypothèses sur le contenu (« aucune QPC ne parle d'association ») avant de les écrire dans un test.
-- **Hors périmètre du skill** : `sync` et `import bundle` (procédure airgap) restent à étendre au nouveau fonds.
+- **Procédure airgap** (faite après coup, maintenant étape 7) : le nom du bundle suit le delta le plus récent de tous
+  les fonds ; une archive CONSTIT est petite, mais le bundle reste complet (une globale par fonds).

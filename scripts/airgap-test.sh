@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Test de bout en bout de la procédure airgap sur les fixtures, SANS RÉSEAU (ADR 0007).
 # À lancer sur l'hôte (Docker seulement) : scripts/airgap-test.sh
-#   1. clé de signature jetable, bundle signé des fixtures (sync --no-download) ;
-#   2. import du bundle avec le service compose `import` (network_mode: none) ;
+#   1. clé de signature jetable, bundle signé des fixtures LEGI et CONSTIT (sync --no-download) ;
+#   2. import du bundle (tous ses fonds) avec le service compose `import` (network_mode: none) ;
 #   3. un bundle altéré est refusé ;
 #   4. serve sans réseau, puis requêtes depuis le conteneur : API, page d'accueil, MCP.
 set -euo pipefail
@@ -44,7 +44,7 @@ BUNDLE=$(basename "$(ls -d "$WORK"/data/bundles/legiclone-bundle-*)")
 step "Bundle altéré : doit être refusé"
 cp -r "$WORK/data/bundles/$BUNDLE" "$WORK/data/bundles/altere"
 printf 'x' >> "$WORK/data/bundles/altere/MANIFEST.json"
-if docker compose --profile airgap run --rm import bundle /bundles/altere --db /data/altere.sqlite --fts /data/altere-fts.sqlite; then
+if docker compose --profile airgap run --rm import bundle /bundles/altere --data-dir /data/altere; then
     echo "ÉCHEC : le bundle altéré a été accepté" >&2
     exit 1
 fi
@@ -67,13 +67,18 @@ corpus = json.load(urllib.request.urlopen(base + '/api/legi/corpus'))
 assert corpus['corpus_date'] == '2026-11-16' and corpus['data']['search_available'], corpus
 art = json.load(urllib.request.urlopen(base + '/api/legi/texts/LEGITEXT000006070721/articles/1240?date=2020-01-01'))
 assert art['data']['id'] == 'LEGIARTI000032041571', art
+constit = json.load(urllib.request.urlopen(base + '/api/constit/corpus'))
+assert constit['corpus_date'] == '2026-11-23' and constit['data']['search_available'], constit
+dec = json.load(urllib.request.urlopen(base + '/api/constit/decisions/CONSTEXT000017665605'))
+assert dec['data']['id'] == 'CONSTEXT000017665605', dec
 assert b'LegiClone' in urllib.request.urlopen(base + '/').read()
 req = urllib.request.Request(base + '/mcp', method='POST',
     data=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}).encode(),
     headers={'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'})
 tools = json.load(urllib.request.urlopen(req))['result']['tools']
 assert any(t['name'] == 'get_article_at' for t in tools), tools
-print('API, web et MCP : OK (corpus du', corpus['corpus_date'] + ')')
+assert any(t['name'] == 'get_decision' for t in tools), tools
+print('API, web et MCP : OK (LEGI du', corpus['corpus_date'] + ', CONSTIT du', constit['corpus_date'] + ')')
 "
 
 step "Succès : procédure airgap validée sans réseau"

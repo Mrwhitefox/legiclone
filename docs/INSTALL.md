@@ -66,13 +66,15 @@ Le script produit `dist/legiclone-<version>/` :
 docker compose --profile connected run --rm sync
 ```
 
-`sync` télécharge dans `data/tarballs/` les archives LEGI manquantes, puis crée `data/bundles/legiclone-bundle-AAAAMMJJ/`, nommé d'après la date du dernier delta.
-Le bundle est **toujours complet** : la dernière archive globale et tous les deltas qui la suivent.
+`sync` télécharge dans `data/tarballs/` les archives LEGI et CONSTIT manquantes, puis crée `data/bundles/legiclone-bundle-AAAAMMJJ/`,
+nommé d'après la date du delta le plus récent, tous fonds confondus.
+Le bundle est **toujours complet** : pour chaque fonds, la dernière archive globale et tous les deltas qui la suivent.
+Pour limiter le bundle à certains fonds, ajoute `--fonds legi` (liste séparée par des virgules ; par défaut, tous les fonds).
 Le contenu du bundle :
 - `MANIFEST.json` ;
 - `SHA256SUMS` ;
 - `SHA256SUMS.sig` ;
-- `legi/`, avec les archives DILA non modifiées.
+- un répertoire par fonds (`legi/`, `constit/`), avec les archives DILA non modifiées.
 
 Pour refaire un bundle sans rien télécharger, ajoute `--no-download --key /keys/legiclone_sign`.
 
@@ -109,7 +111,9 @@ L'import est exécuté **sans réseau** (`network_mode: none`). Il commence par 
 3. l'absence de fichier en trop ou manquant ;
 4. la cohérence de `MANIFEST.json`.
 
-Ensuite, legi.py n'applique que les archives nouvelles (ou reconstruit la base si l'archive globale est plus récente). Les index et le plein texte sont reconstruits.
+Ensuite, chaque fonds du bundle est importé dans `data/<fonds>.sqlite` et `data/<fonds>-fts.sqlite` (option `--data-dir` pour un autre répertoire).
+Seules les archives nouvelles sont appliquées (la base est reconstruite si l'archive globale est plus récente). Les index et le plein texte sont mis à jour.
+Un fonds absent du bundle n'est pas modifié.
 Un bundle refusé ne modifie rien : le message `Bundle refusé : …` indique la raison.
 Une fois l'import réussi, tu peux supprimer les bundles précédents.
 
@@ -139,6 +143,7 @@ docker compose up -d app
 
 | Message | Cause |
 |---|---|
+| `Échec de sync : Clé de signature introuvable` | clé pas encore créée (§ 1). Si `keys/` existe mais appartient à root, c'est Docker qui l'a créé au montage : `rmdir keys`, puis § 1 |
 | `Bundle refusé : Signature du bundle invalide` | clé absente de `keys/allowed_signers`, ou `SHA256SUMS` modifié |
 | `Bundle refusé : Empreinte SHA-256 invalide : …` | fichier corrompu pendant le transfert : recopie le bundle |
 | `Bundle refusé : Fichiers non signés…` / `Fichiers manquants…` | bundle incomplet ou complété à la main |

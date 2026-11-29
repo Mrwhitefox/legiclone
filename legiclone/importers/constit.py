@@ -120,6 +120,12 @@ def read_corpus(conn):
     return CorpusInfo(fonds=FONDS, last_update=meta["last_update"], schema_version=SCHEMA_VERSION)
 
 
+def download_constit(tarballs_dir):
+    """Download the missing CONSTIT archives from the DILA server (connected side only, `sync`)."""
+    from legiclone.importers.legi import download_dila
+
+    if code := download_dila(tarballs_dir, "/CONSTIT"):
+        raise ConstitImportError(f"Téléchargement des archives CONSTIT impossible (code {code}).")
 
 
 def import_constit(db_path, tarballs_dir, fts_path):

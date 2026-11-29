@@ -4,8 +4,10 @@ Layout::
 
     legiclone-bundle-AAAAMMJJ/
       MANIFEST.json   SHA256SUMS   SHA256SUMS.sig
-      legi/   <global archive>  <deltas…>
+      legi/      <global archive>  <deltas…>
+      constit/   <global archive>  <deltas…>
 
+One directory per fonds, each with the most recent global archive and the deltas after it.
 The archives are the DILA files, unmodified. `SHA256SUMS` lists every other file of the bundle and is
 signed with `ssh-keygen -Y sign` (namespace `legiclone-bundle`, signer identity `legiclone`).
 No function of this module uses the network.
@@ -20,11 +22,13 @@ import re
 import shutil
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 from legiclone import __version__
-from legiclone.importers.legi import import_legi
+from legiclone.importers import constit as _constit
+from legiclone.importers.legi import LegiImportError, import_legi
 
 BUNDLE_FORMAT = 1
 NAMESPACE = "legiclone-bundle"
@@ -33,60 +37,101 @@ MANIFEST = "MANIFEST.json"
 SUMS = "SHA256SUMS"
 SIG = "SHA256SUMS.sig"
 
-# Same archive names as legi.py's `tar2sqlite` (optional prefix such as `Freemium_`).
-_LEGI_ARCHIVE_RE = re.compile(
-    r"(?:.+_)?legi(?P<global>_global)?_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE
-)
 _SUMS_LINE_RE = re.compile(r"(?P<digest>[0-9a-f]{64})  (?P<path>[^\n]+)")
 _CHUNK = 1 << 20
+
+
+@dataclass(frozen=True)
+class FondsSpec:
+    """How the bundle selects and imports the archives of one fonds."""
+
+    label: str  # as in the DILA file names and the messages: LEGI, CONSTIT
+    global_re: re.Pattern  # full archive name; group `date`
+    delta_re: re.Pattern
+    import_dir: object  # (db_path, archives_dir, fts_path, quiet) -> CorpusInfo
+    error: type  # import failure
+
+
+FONDS_SPECS = {
+    # Same archive names as legi.py's `tar2sqlite` (optional prefix such as `Freemium_`).
+    "legi": FondsSpec(
+        "LEGI",
+        re.compile(r"(?:.+_)?legi_global_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE),
+        re.compile(r"(?:.+_)?legi_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE),
+        lambda db, d, fts, quiet: import_legi(db, d, fts, quiet=quiet),
+        LegiImportError,
+    ),
+    # Same archive names as `legiclone.importers.constit.find_archives`.
+    "constit": FondsSpec(
+        "CONSTIT",
+        re.compile(r"(?:.+_)?constit_global_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE),
+        re.compile(r"CONSTIT_(?P<date>[0-9]{8}-[0-9]{6})\.tar\.gz", re.IGNORECASE),
+        lambda db, d, fts, quiet: _constit.import_constit(db, d, fts),
+        _constit.ConstitImportError,
+    ),
+}
+ALL_FONDS = tuple(FONDS_SPECS)
+IMPORT_ERRORS = tuple({spec.error for spec in FONDS_SPECS.values()})
 
 
 class BundleError(Exception):
     """The bundle cannot be built, or it is invalid and must not be imported."""
 
 
-def select_legi_archives(tarballs_dir):
-    """Most recent LEGI global archive and the deltas after it: `(global_name, [delta_names])`."""
-    archives = []
+def select_archives(tarballs_dir, fonds):
+    """Most recent global archive of `fonds` and the deltas after it: `(global_name, [delta_names])`."""
+    spec = FONDS_SPECS[fonds]
+    globals_, deltas = [], []
     for name in os.listdir(tarballs_dir):
-        m = _LEGI_ARCHIVE_RE.fullmatch(name)
-        if m and os.path.isfile(os.path.join(tarballs_dir, name)):
-            archives.append((m["date"], bool(m["global"]), name))
-    globals_ = sorted(a for a in archives if a[1])
+        if not os.path.isfile(os.path.join(tarballs_dir, name)):
+            continue
+        if m := spec.global_re.fullmatch(name):
+            globals_.append((m["date"], name))
+        elif m := spec.delta_re.fullmatch(name):
+            deltas.append((m["date"], name))
     if not globals_:
-        raise BundleError(f"Aucune archive globale LEGI (`*legi_global_*.tar.gz`) dans {tarballs_dir}.")
-    global_date, _, global_name = globals_[-1]
-    deltas = sorted(a for a in archives if not a[1] and a[0] > global_date)
-    return global_name, [name for _, _, name in deltas]
+        raise BundleError(
+            f"Aucune archive globale {spec.label} (`*{fonds}_global_*.tar.gz`) dans {tarballs_dir}."
+        )
+    global_date, global_name = max(globals_)
+    return global_name, [name for date, name in sorted(deltas) if date > global_date]
 
 
-def build_bundle(tarballs_dir, out_dir, key_path, now=None):
-    """Build a complete signed bundle in `out_dir` from the archives of `tarballs_dir`. Returns its path."""
-    global_name, deltas = select_legi_archives(tarballs_dir)
-    last = deltas[-1] if deltas else global_name
-    last_update = _LEGI_ARCHIVE_RE.fullmatch(last)["date"]
-    bundle = Path(out_dir) / f"legiclone-bundle-{last_update[:8]}"
+def build_bundle(tarballs_dir, out_dir, key_path, fonds=ALL_FONDS, now=None):
+    """Build a complete signed bundle of `fonds` in `out_dir` from the archives of `tarballs_dir`.
+
+    Named after the most recent archive of all fonds. Returns its path.
+    """
+    if not fonds or set(fonds) - set(FONDS_SPECS):
+        raise BundleError(f"Fonds à mettre dans le bundle invalides : {', '.join(fonds) or 'aucun'}.")
+    entries = {}
+    for name in dict.fromkeys(fonds):
+        global_name, deltas = select_archives(tarballs_dir, name)
+        spec = FONDS_SPECS[name]
+        last_update = (spec.delta_re.fullmatch(deltas[-1]) if deltas else spec.global_re.fullmatch(global_name))["date"]
+        entries[name] = {
+            "global": global_name,
+            "deltas": deltas,
+            "last_update": last_update,
+            "corpus_date": f"{last_update[0:4]}-{last_update[4:6]}-{last_update[6:8]}",
+        }
+    bundle = Path(out_dir) / f"legiclone-bundle-{max(e['last_update'] for e in entries.values())[:8]}"
     if bundle.exists():
         raise BundleError(f"Le bundle {bundle} existe déjà.")
     tmp = bundle.with_name(bundle.name + ".tmp")
     if tmp.exists():
         shutil.rmtree(tmp)
-    (tmp / "legi").mkdir(parents=True)
+    tmp.mkdir(parents=True)
     try:
-        for name in [global_name, *deltas]:
-            _link_or_copy(Path(tarballs_dir) / name, tmp / "legi" / name)
+        for name, entry in entries.items():
+            (tmp / name).mkdir()
+            for archive in [entry["global"], *entry["deltas"]]:
+                _link_or_copy(Path(tarballs_dir) / archive, tmp / name / archive)
         manifest = {
             "format": BUNDLE_FORMAT,
             "legiclone_version": __version__,
             "created_at": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
-            "fonds": {
-                "legi": {
-                    "global": global_name,
-                    "deltas": deltas,
-                    "last_update": last_update,
-                    "corpus_date": f"{last_update[0:4]}-{last_update[4:6]}-{last_update[6:8]}",
-                }
-            },
+            "fonds": entries,
         }
         (tmp / MANIFEST).write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         files = sorted(p for p in _bundle_files(tmp) if p not in (SUMS, SIG))
@@ -127,22 +172,35 @@ def verify_bundle(bundle_dir, allowed_signers):
 
     try:
         manifest = json.loads((bundle / MANIFEST).read_text(encoding="utf-8"))
-        legi = manifest["fonds"]["legi"]
-        listed = {f"legi/{legi['global']}", *(f"legi/{d}" for d in legi["deltas"])}
-    except (ValueError, KeyError, TypeError) as e:
+        fonds = manifest["fonds"]
+        listed = set()
+        for name, entry in fonds.items():
+            listed |= {f"{name}/{entry['global']}", *(f"{name}/{d}" for d in entry["deltas"])}
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise BundleError(f"{MANIFEST} invalide : {e}") from e
     if manifest.get("format") != BUNDLE_FORMAT:
         raise BundleError(f"Format de bundle non pris en charge : {manifest.get('format')!r}.")
+    if not fonds:
+        raise BundleError(f"{MANIFEST} ne contient aucun fonds.")
+    if unknown := sorted(set(fonds) - set(FONDS_SPECS)):
+        raise BundleError(f"Fonds inconnus dans {MANIFEST} : {', '.join(unknown)}.")
     if listed != present - {MANIFEST}:
         raise BundleError(f"{MANIFEST} ne correspond pas aux archives du bundle.")
     return manifest
 
 
-def import_bundle(bundle_dir, allowed_signers, db_path, fts_path, quiet=False):
-    """Verify the bundle, then import its LEGI archives (ADR 0006). Returns `(manifest, corpus)`."""
+def import_bundle(bundle_dir, allowed_signers, data_dir, quiet=False):
+    """Verify the whole bundle, then import each of its fonds into `data_dir/<fonds>.sqlite`
+    and `<fonds>-fts.sqlite` (ADR 0006, 0008). Returns `(manifest, {fonds: corpus})`."""
     manifest = verify_bundle(bundle_dir, allowed_signers)
-    corpus = import_legi(db_path, Path(bundle_dir) / "legi", fts_path, quiet=quiet)
-    return manifest, corpus
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    corpora = {}
+    for name in manifest["fonds"]:
+        corpora[name] = FONDS_SPECS[name].import_dir(
+            data_dir / f"{name}.sqlite", Path(bundle_dir) / name, data_dir / f"{name}-fts.sqlite", quiet
+        )
+    return manifest, corpora
 
 
 def _bundle_files(root):
