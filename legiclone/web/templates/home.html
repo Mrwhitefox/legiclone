@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import date_field, id, validity with context %}
+{% from "_macros.html" import date_field, id, validity, search_types with context %}
 {% block title %}Accueil{% endblock %}
 {% block main %}
 <h1>LegiClone</h1>
@@ -12,20 +12,26 @@
 
 <form class="search" action="/recherche" method="get">
   <p><label>Rechercher <input type="search" name="q" required placeholder="dommage autrui, &quot;force majeure&quot;…"></label></p>
-  <p>
-    <label><input type="radio" name="type" value="articles" checked> dans les articles</label>
-    <label><input type="radio" name="type" value="textes"> dans les titres des textes</label>
-  </p>
-  <p>{{ date_field(None) }}</p>
+  <p>{{ search_types(search_choices[0][0]) }}</p>
+  {% if legi %}<p>{{ date_field(None) }} <small>(articles et textes)</small></p>{% endif %}
   <p><button>Rechercher</button></p>
 </form>
-{% if not search_available %}<p class="warning">Recherche plein texte indisponible : index absent ou périmé.</p>{% endif %}
+{% for s in unsearchable %}<p class="warning">Recherche plein texte {{ s }} indisponible : index absent ou périmé.</p>{% endfor %}
 
-<h2>Codes en vigueur (fonds {{ corpus.fonds }})</h2>
+{% for s in decision_stores %}
+<h2>Décisions (fonds {{ s.corpus.fonds }})</h2>
+<form class="inline" action="/{{ s.corpus.key }}/decisions" method="get">
+  <label>Numéro <input type="search" name="numero" placeholder="2010-1 QPC, 71-44 DC…"></label> <button>Afficher</button>
+</form>
+<p><a href="/{{ s.corpus.key }}/decisions">Toutes les décisions, les plus récentes d'abord</a></p>
+{% endfor %}
+
+{% if legi %}
+<h2>Codes en vigueur (fonds {{ legi.corpus.fonds }})</h2>
 {% if codes_in_force %}
 <ul class="codes">
 {% for c in codes_in_force %}
-  <li><a href="{{ base }}/textes/{{ c.cid|path }}">{{ c.title or c.cid }}</a> {{ id(c.cid) }}</li>
+  <li><a href="/legi/textes/{{ c.cid|path }}">{{ c.title or c.cid }}</a> {{ id(c.cid) }}</li>
 {% endfor %}
 </ul>
 {% else %}<p>Aucun code en vigueur dans ce corpus.</p>{% endif %}
@@ -34,11 +40,12 @@
   <summary>Codes abrogés ou d'état inconnu ({{ other_codes|length }})</summary>
   <ul class="codes">
   {% for c in other_codes %}
-    <li><a href="{{ base }}/textes/{{ c.cid|path }}{{ qs(date=c.valid_from) }}">{{ c.title or c.cid }}</a> {{ id(c.cid) }} {{ validity(c) }}</li>
+    <li><a href="/legi/textes/{{ c.cid|path }}{{ qs(date=c.valid_from) }}">{{ c.title or c.cid }}</a> {{ id(c.cid) }} {{ validity(c) }}</li>
   {% endfor %}
   </ul>
 </details>
 {% endif %}
-<p>Tout autre texte s'ouvre par son identifiant : <code>{{ base }}/textes/LEGITEXT…</code> ou <code>{{ base }}/textes/JORFTEXT…</code> ;
-un article par <code>{{ base }}/articles/LEGIARTI…</code>.</p>
+<p>Tout autre texte s'ouvre par son identifiant : <code>/legi/textes/LEGITEXT…</code> ou <code>/legi/textes/JORFTEXT…</code> ;
+un article par <code>/legi/articles/LEGIARTI…</code>.</p>
+{% endif %}
 {% endblock %}

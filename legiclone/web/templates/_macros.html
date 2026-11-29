@@ -48,3 +48,18 @@
   {% endif %}
 {% endfor %}
 {%- endmacro %}
+
+{# A decision in a list: number, nature, date, title, solution; no state, no validity (ADR 0005). #}
+{% macro decision_hit(h, key) -%}
+<a href="/{{ key }}/decisions/{{ h.id|path }}">Décision n° {{ h.number }} {{ h.nature }} du {{ h.date }}</a>
+<div class="meta">{{ id(h.id) }}{% if h.solution %} — {{ h.solution }}{% endif %}</div>
+{% if h.title %}<p>{{ h.title }}</p>{% endif %}
+{% if h.excerpt %}<p class="excerpt">{{ h.excerpt|excerpt }}</p>{% endif %}
+{%- endmacro %}
+
+{# Where to search: LEGI articles or titles, or a fonds of decisions. #}
+{% macro search_types(selected) -%}
+{% for value, label in search_choices %}
+<label><input type="radio" name="type" value="{{ value }}"{% if value == selected %} checked{% endif %}> {{ label }}</label>
+{% endfor %}
+{%- endmacro %}

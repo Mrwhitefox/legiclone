@@ -48,4 +48,31 @@ Si l'étape « Socle commun » (5.1) n'est pas terminée, le signaler et s'arrê
 - Proposer d'enrichir ce skill avec ce qui a été appris sur ce fonds (section ci-dessous).
 
 ## Leçons des fonds précédents
-(à compléter après chaque fonds)
+
+### CONSTIT (5.2, 2026-11-29)
+- **Accès à `data/`** : l'agent ne peut ni lire ni explorer `data/`, même via le conteneur (refusé par le classifieur).
+  Seul `ls data/tarballs` est autorisé. C'est donc l'utilisateur qui lance le script de fixture et colle la sortie.
+- **Choisir l'échantillon sans voir les données** : le script de fixture a un mode `--stats` (décompte par nature,
+  avec exemples d'identifiants), que l'utilisateur lance d'abord. L'échantillon se désigne par numéro + nature
+  ou par identifiant DILA, et doit couvrir les cas tordus que `--stats` révèle.
+- **Archives** : nom de l'archive globale `Freemium_<fonds>_global_AAAAMMJJ-HHMMSS.tar.gz`, deltas `<FONDS>_AAAAMMJJ-HHMMSS.tar.gz`.
+  Le delta reprend l'arborescence du global sous un dossier daté, sans dossier `delta/`. Un delta fait quelques dizaines de Ko :
+  on le copie en entier dans les fixtures. Le format des suppressions (`liste_suppression_*.dat`) n'a pas été observé
+  sur CONSTIT. Il est supposé identique à LEGI et testé avec un delta synthétique fabriqué dans le test.
+- **Identifiant** : seul l'identifiant DILA est unique. Le numéro d'une décision ne l'est pas, même avec la nature
+  (`61-1` AUTR/AR16, `2022-5813 AN /` publié deux fois). Les numéros composés (`et autres`, `R`, `1230/1231`) se stockent tels quels.
+- **XML** : champs vides fréquents (→ `NULL`), valeurs bouche-trous (`2999-01-01`, `SUPPRIME`), titres avec espaces finaux.
+  Le corps ne contient que des `<br/>` : `legiclone.text.html_to_text` suffit. Pas de lien vers LEGI ou JORF.
+- **Importeur** : schéma propre au fonds, table `archives` pour l'idempotence, reconstruction dans un `.tmp` puis `rename`.
+  Le plein texte n'est reconstruit que s'il est périmé, pour que la base reste identique à l'octet près si rien ne change.
+- **Branchement des décisions, réutilisable pour CASS et JADE** :
+  - modèles `Decision` et `DecisionHit` ;
+  - attribut `kind = "decisions"` sur le store ;
+  - `decisions_router` dans l'API ;
+  - outils MCP `get_decision`, `find_decisions` et `search_decisions`, avec un paramètre `fonds` ;
+  - pages `/<fonds>/decisions…`, et le fonds proposé dans la recherche commune.
+
+  Un nouveau fonds de décisions n'a qu'à fournir un store qui suit `ConstitStore`.
+- **Pièges de test** : les pages web ne doivent contenir aucune URL externe (le test `REMOTE`), donc `URL_CC` est absente du web.
+  Vérifier les hypothèses sur le contenu (« aucune QPC ne parle d'association ») avant de les écrire dans un test.
+- **Hors périmètre du skill** : `sync` et `import bundle` (procédure airgap) restent à étendre au nouveau fonds.

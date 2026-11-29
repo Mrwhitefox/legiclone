@@ -13,7 +13,9 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, ValidationError
 
-from legiclone.models import Article, ArticleHit, ArticleVersion, Document, Link, Section, Text, TextHit, TocEntry
+from legiclone.models import (
+    Article, ArticleHit, ArticleVersion, Decision, DecisionHit, Document, Link, Section, Text, TextHit, TocEntry,
+)
 from legiclone.store.legi import MAX_LIMIT, SearchUnavailable
 
 INSTRUCTIONS = """\
@@ -28,6 +30,11 @@ Fonds LEGI (droit français consolidé) : cite l'identifiant DILA
 Les codes et les textes sont désignés par leur identifiant `cid` (LEGITEXT… pour un code, JORFTEXT… sinon) :
 `list_codes` ou `search_texts` permettent de le trouver. Sans date, les outils « à une date » prennent
 la date du jour. `valid_until` vide signifie : sans date de fin de vigueur."""
+
+DECISIONS_INSTRUCTIONS = """\
+Décisions ({fonds}) : cite l'identifiant DILA (CONSTEXT…), le numéro, la nature et la date de la décision.
+Une décision n'a ni état ni dates de vigueur. Un numéro n'est pas unique : `find_decisions` peut renvoyer
+plusieurs décisions (natures différentes, republications) ; `get_decision` donne le texte par identifiant."""
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 
@@ -103,6 +110,8 @@ def create_mcp(library):
     instructions = INSTRUCTIONS.format(fonds=", ".join(c.fonds for c in corpora))
     if library.get("legi"):
         instructions += "\n\n" + LEGI_INSTRUCTIONS
+    if decision_fonds := [s.corpus.fonds for s in library.stores() if s.kind == "decisions"]:
+        instructions += "\n\n" + DECISIONS_INSTRUCTIONS.format(fonds=", ".join(decision_fonds))
     mcp = _Server([c.source for c in corpora], name="LegiClone", version="0.0.0", instructions=instructions)
     tool = mcp.tool
 
@@ -117,7 +126,7 @@ def create_mcp(library):
     @tool(annotations=READ_ONLY)
     def get_document(
         fonds: Annotated[str, Field(description=f"Fonds : {', '.join(c.fonds for c in corpora)}.")],
-        document_id: Annotated[str, Field(description="Identifiant DILA (LEGIARTI…, LEGITEXT…).")],
+        document_id: Annotated[str, Field(description="Identifiant DILA (LEGIARTI…, LEGITEXT…, CONSTEXT…).")],
     ) -> Envelope[Document]:
         """Résumé commun d'un document par son identifiant DILA : fonds, type, titre, nature,
         date de référence, date du corpus."""
@@ -131,6 +140,8 @@ def create_mcp(library):
 
     if legi := library.get("legi"):
         _legi_tools(mcp, legi)
+    if decisions := {s.corpus.key: s for s in library.stores() if s.kind == "decisions"}:
+        _decision_tools(mcp, decisions)
     return mcp
 
 
@@ -235,6 +246,57 @@ def _legi_tools(mcp, store):
                      limit: Limit = 20, offset: Offset = 0) -> Envelope[list[TextHit]]:
         """Recherche plein texte dans les titres des textes (codes, lois, décrets…)."""
         return envelope([asdict(h) for h in call(store.search_texts, query, nature, state, date, limit, offset)])
+
+def _decision_tools(mcp, stores):
+    """Tools common to the fonds of decisions (CONSTIT…), `stores` by key: the fonds is a parameter."""
+    names = ", ".join(s.corpus.fonds for s in stores.values())
+    Fonds = Annotated[str, Field(description=f"Fonds de décisions : {names}.")]
+    Nature = Annotated[str | None, Field(description="Nature DILA : DC, QPC, AN, L…")]
+
+    def store_of(fonds):
+        store = stores.get(fonds.lower())
+        if store is None:
+            raise mcp.error(f"Pas de fonds de décisions {fonds.upper()} chargé ({names}).")
+        return store
+
+    def call(store, fn, *args):
+        try:
+            return fn(*args)
+        except SearchUnavailable as e:
+            raise mcp.error(f"Recherche indisponible : {e}", store.corpus.source) from e
+        except ValueError as e:
+            raise mcp.error(str(e), store.corpus.source) from e
+
+    tool = mcp.tool
+
+    @tool(annotations=READ_ONLY)
+    def get_decision(
+        fonds: Fonds, decision_id: Annotated[str, Field(description="Identifiant DILA de la décision (CONSTEXT…).")],
+    ) -> Envelope[Decision]:
+        """Texte et métadonnées d'une décision (numéro, nature, date, solution, ECLI, loi contrôlée)."""
+        store = store_of(fonds)
+        decision = store.decision(decision_id)
+        if decision is None:
+            raise mcp.error("Décision introuvable.", store.corpus.source)
+        return _envelope(store, asdict(decision))
+
+    @tool(annotations=READ_ONLY)
+    def find_decisions(
+        fonds: Fonds,
+        number: Annotated[str, Field(description="Numéro, nature facultative : « 2010-1 », « 2010-1 QPC », « 71-44 DC ».")],
+        nature: Nature = None,
+    ) -> Envelope[list[DecisionHit]]:
+        """Décisions portant un numéro, les plus récentes d'abord (sans leur texte). Il peut y en avoir plusieurs."""
+        store = store_of(fonds)
+        return _envelope(store, [asdict(h) for h in call(store, store.decisions_by_number, number, nature)])
+
+    @tool(annotations=READ_ONLY)
+    def search_decisions(fonds: Fonds, query: Query, nature: Nature = None,
+                         limit: Limit = 20, offset: Offset = 0) -> Envelope[list[DecisionHit]]:
+        """Recherche plein texte dans les décisions (titre et texte), les plus pertinentes d'abord.
+        L'extrait encadre les termes trouvés par `**`."""
+        store = store_of(fonds)
+        return _envelope(store, [asdict(h) for h in call(store, store.search, query, nature, limit, offset)])
 
 
 

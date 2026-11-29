@@ -2,7 +2,8 @@
 
 No CDN, no remote font, no JavaScript: the CSS and the Marianne fonts ship with the package (`static/`) and every page is
 served with a `Content-Security-Policy` restricted to the site itself. Every page quotes the DILA
-source and the corpus date (footer), and every result its DILA identifier, state and validity dates.
+source and the corpus date (footer), and every result its DILA identifier: with its state and validity dates
+for a versioned text (LEGI), with its decision date for a decision (CONSTIT).
 """
 
 from pathlib import Path
@@ -76,7 +77,8 @@ def render(request, name, status=200, store=None, page_fonds=None, **context):
         request, name,
         {"corpora": library.corpora(), "corpus": store.corpus if store else None, "page_fonds": page_fonds,
          "base": f"/{store.corpus.key}" if store else "",
-         "search_available": store.search_available if store else False, **context},
+         "search_available": store.search_available if store else False,
+         "search_choices": _search_choices(request), **context},
         status_code=status,
     )
     response.headers["Content-Security-Policy"] = CSP
@@ -98,9 +100,12 @@ def _router():
 
     @r.get("/")
     def home(request: Request):
+        library = request.app.state.library
         store = _legi(request)
         codes = store.codes() if store else []
-        return render(request, "home.html", store=store, page_fonds=False,
+        return render(request, "home.html", store=store, page_fonds=False, legi=store,
+                      decision_stores=_decision_stores(request),
+                      unsearchable=[s.corpus.fonds for s in library.stores() if not s.search_available],
                       codes_in_force=[c for c in codes if c.state == "VIGUEUR"],
                       other_codes=[c for c in codes if c.state != "VIGUEUR"])
 
@@ -112,22 +117,30 @@ def _router():
         return RedirectResponse(url, status_code=301)
 
     @r.get("/recherche")
-    def search(request: Request, q: str = "", type: str = "articles", date: str = "", page: int = 1):
-        store = _legi(request)
-        at = date or None
-        type = "textes" if type == "textes" else "articles"
+    def search(request: Request, q: str = "", type: str = "", date: str = "", page: int = 1):
+        library = request.app.state.library
+        choices = _search_choices(request)
+        if type not in {value for value, _ in choices}:
+            type = choices[0][0]
+        decisions = type not in ("articles", "textes")
+        store = library.get(type) if decisions else _legi(request)
+        at = None if decisions else date or None
         page = max(1, page)
         hits, error = [], None
         if q.strip():
-            find = store.search_texts if type == "textes" else store.search_articles
+            offset = (page - 1) * PAGE_SIZE
             try:
-                hits = find(q, at=at, limit=PAGE_SIZE + 1, offset=(page - 1) * PAGE_SIZE)
+                if decisions:
+                    hits = store.search(q, limit=PAGE_SIZE + 1, offset=offset)
+                else:
+                    find = store.search_texts if type == "textes" else store.search_articles
+                    hits = find(q, at=at, limit=PAGE_SIZE + 1, offset=offset)
             except SearchUnavailable as e:
                 return render_error(request, 503, f"Recherche indisponible : {e}")
             except ValueError as e:
                 error = str(e)
         return render(request, "search.html", store=store, q=q, type=type, at=at, page=page, error=error,
-                      hits=hits[:PAGE_SIZE], has_next=len(hits) > PAGE_SIZE)
+                      decisions=decisions, hits=hits[:PAGE_SIZE], has_next=len(hits) > PAGE_SIZE)
 
     @r.get("/legi/textes/{cid}")
     def text(request: Request, cid: str, date: str = "", section: str = ""):
@@ -172,7 +185,56 @@ def _router():
             return render_error(request, 404, f"Article {article_id} introuvable.")
         return _article_page(request, article, None)
 
+    # Fonds of decisions (CONSTIT…): no state, no validity, a decision date (ADR 0005).
+
+    @r.get("/{fonds}")
+    def fonds_home(request: Request, fonds: str):
+        if _decision_store(request, fonds) is None:
+            return render_error(request, 404, "Page introuvable.")
+        return RedirectResponse(f"/{fonds.lower()}/decisions", status_code=302)
+
+    @r.get("/{fonds}/decisions")
+    def decisions(request: Request, fonds: str, numero: str = "", nature: str = "", page: int = 1):
+        store = _decision_store(request, fonds)
+        if store is None:
+            return render_error(request, 404, "Page introuvable.")
+        page = max(1, page)
+        hits, has_next = [], False
+        if numero.strip():
+            hits = store.decisions_by_number(numero, nature or None)
+            if len(hits) == 1:
+                return RedirectResponse(f"/{store.corpus.key}/decisions/{quote(hits[0].id, safe='')}", status_code=302)
+        else:
+            hits = store.recent(nature or None, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE)
+            hits, has_next = hits[:PAGE_SIZE], len(hits) > PAGE_SIZE
+        return render(request, "decisions.html", store=store, hits=hits, has_next=has_next, page=page,
+                      number=numero.strip() or None, nature=nature or None, natures=store.natures(), error=None)
+
+    @r.get("/{fonds}/decisions/{decision_id}")
+    def decision(request: Request, fonds: str, decision_id: str):
+        store = _decision_store(request, fonds)
+        d = store.decision(decision_id) if store else None
+        if d is None:
+            return render_error(request, 404, f"Décision {decision_id} introuvable.")
+        return render(request, "decision.html", store=store, d=d)
+
     return r
+
+
+def _decision_stores(request):
+    return [s for s in request.app.state.library.stores() if s.kind == "decisions"]
+
+
+def _decision_store(request, key):
+    store = request.app.state.library.get(key)
+    return store if store is not None and store.kind == "decisions" else None
+
+
+def _search_choices(request):
+    """(value of the `type` parameter, label) of each place the common search can look into."""
+    choices = [("articles", "dans les articles (LEGI)"), ("textes", "dans les titres des textes (LEGI)")] \
+        if _legi(request) else []
+    return choices + [(s.corpus.key, f"dans les décisions ({s.corpus.fonds})") for s in _decision_stores(request)]
 
 
 def _article_ids(nodes):

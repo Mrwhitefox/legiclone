@@ -1,25 +1,25 @@
 {% extends "base.html" %}
-{% from "_macros.html" import validity, id, date_field with context %}
+{% from "_macros.html" import validity, id, date_field, decision_hit, search_types with context %}
 {% block title %}Recherche{% if q %} : {{ q }}{% endif %}{% endblock %}
 {% block main %}
 <h1>Recherche</h1>
 <form class="search" action="/recherche" method="get">
   <p><label>Rechercher <input type="search" name="q" value="{{ q }}" required></label></p>
-  <p>
-    <label><input type="radio" name="type" value="articles"{% if type == 'articles' %} checked{% endif %}> dans les articles</label>
-    <label><input type="radio" name="type" value="textes"{% if type == 'textes' %} checked{% endif %}> dans les titres des textes</label>
-  </p>
-  <p>{{ date_field(at) }}</p>
+  <p>{{ search_types(type) }}</p>
+  {% if corpus and corpus.key == 'legi' %}<p>{{ date_field(at) }}</p>{% endif %}
   <p><button>Rechercher</button></p>
 </form>
 
 {% if error %}<p class="warning">{{ error }}</p>
 {% elif q and not hits %}<p>Aucun résultat{% if page > 1 %} sur cette page{% endif %}.</p>
 {% elif hits %}
+<p>Fonds {{ corpus.fonds }}, corpus du {{ corpus.corpus_date }}.</p>
 <ol class="hits" start="{{ (page - 1) * 20 + 1 }}">
 {% for h in hits %}
   <li>
-  {% if type == 'textes' %}
+  {% if decisions %}
+    {{ decision_hit(h, corpus.key) }}
+  {% elif type == 'textes' %}
     <a href="{{ base }}/textes/{{ h.cid|path }}{{ qs(date=at) }}">{{ h.title }}</a>
     <div class="meta">{{ id(h.id) }} {{ validity(h) }}</div>
   {% else %}

@@ -1,7 +1,7 @@
 """Read access to the imported corpora. Each module confines one storage schema (ADR 0004).
 
 One SQLite database per fonds (ADR 0005), `<key>.sqlite` with its full-text index `<key>-fts.sqlite`.
-`Library` opens the fonds found in a data directory and gives each one by its key (`legi`…).
+`Library` opens the fonds found in a data directory and gives each one by its key (`legi`, `constit`…).
 """
 
 from pathlib import Path
@@ -14,6 +14,7 @@ class Store(Protocol):
     """What every fonds store provides, whatever its schema."""
 
     corpus: CorpusInfo
+    kind: str  # "texts" (LEGI, JORF) or "decisions" (CONSTIT, CASS, JADE), ADR 0005
 
     @property
     def search_available(self) -> bool: ...
@@ -28,12 +29,13 @@ class NoCorpus(Exception):
 
 
 def _store_classes():
+    from legiclone.store.constit import ConstitStore
     from legiclone.store.legi import LegiStore
 
-    return {"legi": LegiStore}
+    return {"legi": LegiStore, "constit": ConstitStore}
 
 
-FONDS = ("legi",)  # known fonds keys, in display order
+FONDS = ("legi", "constit")  # known fonds keys, in display order
 
 
 class Library:

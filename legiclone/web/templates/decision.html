@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import id with context %}
+{% block title %}Décision n° {{ d.number }} {{ d.nature }} du {{ d.date }}{% endblock %}
+{% block main %}
+<nav class="crumbs"><a href="{{ base }}/decisions">{{ corpus.fonds }}</a> › <a href="{{ base }}/decisions{{ qs(nature=d.nature) }}">{{ d.nature }}</a></nav>
+<h1>Décision n° {{ d.number }} {{ d.nature }} du {{ d.date }}</h1>
+{% if d.title %}<p class="full-title">{{ d.title }}</p>{% endif %}
+<dl class="meta">
+  <dt>Identifiant</dt><dd>{{ id(d.id) }}</dd>
+  <dt>Juridiction</dt><dd>{{ d.court or "—" }}</dd>
+  <dt>Date de la décision</dt><dd>{{ d.date }}</dd>
+  <dt>Nature</dt><dd>{{ d.nature }}{% if d.nature_label and d.nature_label != d.nature %} ({{ d.nature_label }}){% endif %}</dd>
+  {% if d.solution %}<dt>Solution</dt><dd>{{ d.solution }}</dd>{% endif %}
+  {% if d.ecli %}<dt>ECLI</dt><dd>{{ id(d.ecli) }}</dd>{% endif %}
+  {% if d.nor %}<dt>NOR</dt><dd>{{ id(d.nor) }}</dd>{% endif %}
+  {% if d.law_number %}<dt>Loi contrôlée</dt><dd>n° {{ d.law_number }}{% if d.law_date %} du {{ d.law_date }}{% endif %}</dd>{% endif %}
+  {% if d.journal_ref %}<dt>Publication</dt><dd>{{ d.journal_ref }}</dd>{% endif %}
+</dl>
+<div class="article-text">{{ d.text }}</div>
+{% if d.referrals %}<h2>Saisine</h2><div class="article-text">{{ d.referrals }}</div>{% endif %}
+{% endblock %}

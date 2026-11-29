@@ -20,6 +20,10 @@ def main(argv=None):
     legi.add_argument("--db", default=f"{data}/legi.sqlite")
     legi.add_argument("--tarballs", default=f"{data}/tarballs")
     legi.add_argument("--fts", default=f"{data}/legi-fts.sqlite")
+    constit = imp_sub.add_parser("constit", help="importer le fonds CONSTIT depuis un répertoire d'archives, sans vérification")
+    constit.add_argument("--db", default=f"{data}/constit.sqlite")
+    constit.add_argument("--tarballs", default=f"{data}/tarballs")
+    constit.add_argument("--fts", default=f"{data}/constit-fts.sqlite")
     bundle = imp_sub.add_parser("bundle", help="vérifier un bundle signé puis l'importer (côté airgappé)")
     bundle.add_argument("bundle", help="répertoire du bundle (legiclone-bundle-AAAAMMJJ)")
     signers = os.environ.get("LEGICLONE_ALLOWED_SIGNERS")
@@ -49,6 +53,8 @@ def main(argv=None):
         return _sync(args)
     if args.source == "bundle":
         return _import_bundle(args)
+    if args.source == "constit":
+        return _import_constit(args)
 
     start = time.monotonic()
     try:
@@ -57,6 +63,20 @@ def main(argv=None):
         print(f"Échec de l'import : {e}", file=sys.stderr)
         return 1
     print(f"Import LEGI terminé : corpus du {corpus.corpus_date} ({corpus.last_update}), "
+          f"{time.monotonic() - start:.0f} s.")
+    return 0
+
+
+def _import_constit(args):
+    from legiclone.importers.constit import ConstitImportError, import_constit
+
+    start = time.monotonic()
+    try:
+        corpus = import_constit(args.db, args.tarballs, args.fts)
+    except ConstitImportError as e:
+        print(f"Échec de l'import : {e}", file=sys.stderr)
+        return 1
+    print(f"Import CONSTIT terminé : corpus du {corpus.corpus_date} ({corpus.last_update}), "
           f"{time.monotonic() - start:.0f} s.")
     return 0
 
@@ -98,6 +118,7 @@ def _serve(args):
     import uvicorn
 
     from legiclone.api import create_app
+    from legiclone.importers.constit import ConstitImportError
     from legiclone.store import Library, NoCorpus
 
     overrides = {}
@@ -110,7 +131,7 @@ def _serve(args):
     except NoCorpus as e:
         print(f"Aucun corpus à servir : {e}", file=sys.stderr)
         return 1
-    except (LegiImportError, sqlite3.Error) as e:
+    except (LegiImportError, ConstitImportError, sqlite3.Error) as e:
         print(f"Corpus inutilisable ({args.data_dir}) : {e}", file=sys.stderr)
         return 1
     for store in library.stores():

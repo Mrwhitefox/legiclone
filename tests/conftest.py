@@ -75,14 +75,15 @@ CONSTIT_DELTA_ARCHIVE = "CONSTIT_20261123-213608.tar.gz"
 
 @pytest.fixture(scope="session")
 def constit_import(tmp_path_factory):
-    """CONSTIT import of the fixtures (global archive + delta). Returns (db_path, corpus)."""
+    """CONSTIT import of the fixtures (global archive + delta). Returns (db_path, fts_path, corpus)."""
     from legiclone.importers.constit import import_constit
 
     tarballs = tmp_path_factory.mktemp("constit_tarballs")
     for name in (CONSTIT_GLOBAL_ARCHIVE, CONSTIT_DELTA_ARCHIVE):
         shutil.copy(FIXTURES / name, tarballs / name)
-    db_path = tmp_path_factory.mktemp("constit") / "constit.sqlite"
-    return db_path, import_constit(db_path, tarballs)
+    d = tmp_path_factory.mktemp("constit")
+    db_path, fts_path = d / "constit.sqlite", d / "constit-fts.sqlite"
+    return db_path, fts_path, import_constit(db_path, tarballs, fts_path)
 
 
 @pytest.fixture
@@ -91,3 +92,17 @@ def constit_db(constit_import):
     conn.row_factory = sqlite3.Row
     yield conn
     conn.close()
+
+
+@pytest.fixture(scope="session")
+def make_full_app(legi_import, constit_import):
+    """`make_full_app(legi=True, **kwargs)`: a new app over LEGI and CONSTIT (or CONSTIT alone)."""
+    from legiclone.api import create_app
+    from legiclone.store import Library
+
+    def make(legi=True, constit_fts=True, **kwargs):
+        paths = {"constit": (constit_import[0], constit_import[1] if constit_fts else None)}
+        if legi:
+            paths = {"legi": (legi_import[0], legi_import[1]), **paths}
+        return create_app(Library.from_paths(paths), **kwargs)
+    return make

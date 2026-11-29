@@ -172,3 +172,39 @@ class Section:
     valid_from: str | None
     valid_until: str | None
     ancestors: tuple[SectionRef, ...]  # from the first level of the text down to the direct parent
+
+
+@dataclass(frozen=True)
+class Decision:
+    """A court decision (CONSTIT; later CASS, JADE): no state, no validity, a decision date (ADR 0005).
+
+    Empty DILA fields are `None`. Texts are plain text (`legiclone.text`).
+    """
+
+    id: str  # CONSTEXT…
+    court: str | None  # "Conseil constitutionnel"
+    nature: str  # DC, QPC, AN…
+    nature_label: str | None  # DILA "nature qualifiée"
+    number: str  # as published, not unique: "61-1", "2022-5813 AN /", "93-1205 et autres"
+    date: str  # decision date
+    title: str | None
+    solution: str | None  # "Conformité", "Non conformité partielle"…
+    ecli: str | None
+    nor: str | None
+    journal_ref: str | None  # publication in the Journal officiel, free text
+    court_url: str | None  # page on the court's website (reference only, never fetched)
+    law_number: str | None  # law reviewed, e.g. "2023-270"
+    law_date: str | None
+    text: str
+    referrals: str  # plain text of the referral (saisine), "" if none
+
+
+@dataclass(frozen=True)
+class DecisionHit:
+    id: str
+    nature: str
+    number: str
+    date: str
+    title: str | None
+    solution: str | None
+    excerpt: str  # matched terms between `**`, "" when not a full-text hit

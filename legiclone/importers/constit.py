@@ -3,7 +3,9 @@
 Reads the DILA `.tar.gz` archives without extracting them (libarchive), one XML file per decision.
 The most recent global archive rebuilds the database (into a temporary file, swapped in atomically);
 the deltas published after it are then applied in date order, one transaction each. An archive already
-applied is skipped, so running the import twice changes nothing. Schema: `docs/data-model.md`, CONSTIT.
+applied is skipped, so running the import twice changes nothing. After each import, the `lc_*` indexes
+are refreshed and the full-text index is rebuilt into `constit-fts.sqlite` (ADR 0006).
+Schema: `docs/data-model.md`, CONSTIT.
 """
 
 import html
@@ -17,9 +19,29 @@ import libarchive
 from lxml import etree
 
 from legiclone.models import CorpusInfo
+from legiclone.text import html_to_text
 
 FONDS = "CONSTIT"
 SCHEMA_VERSION = 1
+FTS_SCHEMA_VERSION = 1
+
+# B-tree indexes (ADR 0006). Each one is checked by a query-plan test.
+CONSTIT_INDEXES = {
+    "lc_decisions_numero": "CREATE INDEX IF NOT EXISTS lc_decisions_numero ON decisions (numero, nature)",
+    "lc_decisions_date": "CREATE INDEX IF NOT EXISTS lc_decisions_date ON decisions (date_dec)",
+    "lc_decisions_nature_date": (
+        "CREATE INDEX IF NOT EXISTS lc_decisions_nature_date ON decisions (nature, date_dec)"
+    ),
+}
+
+_FTS_SCHEMA = """
+CREATE VIRTUAL TABLE decisions_fts USING fts5(
+    titre, texte,
+    id UNINDEXED, numero UNINDEXED, nature UNINDEXED, date_dec UNINDEXED, solution UNINDEXED,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
 
 GLOBAL_RE = re.compile(r"constit_global_(\d{8}-\d{6})\.tar\.gz$", re.IGNORECASE)
 DELTA_RE = re.compile(r"^CONSTIT_(\d{8}-\d{6})\.tar\.gz$", re.IGNORECASE)
@@ -98,8 +120,13 @@ def read_corpus(conn):
     return CorpusInfo(fonds=FONDS, last_update=meta["last_update"], schema_version=SCHEMA_VERSION)
 
 
-def import_constit(db_path, tarballs_dir):
-    """Bring `db_path` up to date with the archives of `tarballs_dir`. Returns the corpus info."""
+
+
+def import_constit(db_path, tarballs_dir, fts_path):
+    """Bring `db_path` up to date with the archives of `tarballs_dir`, then its indexes and full-text index.
+
+    Returns the corpus info. When there is nothing new to apply, neither file is modified.
+    """
     db_path = str(db_path)
     latest_global, deltas = find_archives(tarballs_dir)
     current = _current_update(db_path)
@@ -111,15 +138,95 @@ def import_constit(db_path, tarballs_dir):
     else:
         conn = sqlite3.connect(db_path)
         try:
-            _apply_deltas(conn, deltas)
+            if _apply_deltas(conn, deltas) or _missing_indexes(conn):
+                create_indexes(conn)
         finally:
             conn.close()
 
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        return read_corpus(conn)
+        corpus = read_corpus(conn)
     finally:
         conn.close()
+    if _fts_update(fts_path) != corpus.last_update:
+        build_fts(db_path, fts_path, corpus)
+    return corpus
+
+
+def create_indexes(conn):
+    """Create the `lc_*` indexes (idempotent) and refresh the planner statistics."""
+    for sql in CONSTIT_INDEXES.values():
+        conn.execute(sql)
+    conn.execute("ANALYZE")
+    conn.commit()
+
+
+def build_fts(db_path, fts_path, corpus):
+    """Rebuild the full-text index from scratch into `fts_path`, atomically (ADR 0006)."""
+    fts_path = str(fts_path)
+    tmp_path = f"{fts_path}.tmp"
+    if os.path.exists(tmp_path):
+        os.remove(tmp_path)
+    src = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    dst = sqlite3.connect(tmp_path)
+    try:
+        dst.executescript(_FTS_SCHEMA)
+        dst.executemany(
+            "INSERT INTO decisions_fts (titre, texte, id, numero, nature, date_dec, solution)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                (titre or "", _decision_text(contenu, saisines), id_, numero, nature, date_dec, solution)
+                for id_, numero, nature, date_dec, solution, titre, contenu, saisines in src.execute(
+                    "SELECT id, numero, nature, date_dec, solution, titre, contenu, saisines FROM decisions"
+                )
+            ),
+        )
+        dst.executemany(
+            "INSERT INTO meta (key, value) VALUES (?, ?)",
+            [
+                ("fonds", corpus.fonds),
+                ("last_update", corpus.last_update),
+                ("fts_schema_version", str(FTS_SCHEMA_VERSION)),
+                ("built_at", datetime.now(timezone.utc).isoformat(timespec="seconds")),
+            ],
+        )
+        dst.execute("INSERT INTO decisions_fts (decisions_fts) VALUES ('optimize')")
+        dst.commit()
+    except BaseException:
+        dst.close()
+        os.remove(tmp_path)
+        raise
+    finally:
+        src.close()
+    dst.close()
+    os.replace(tmp_path, fts_path)
+
+
+def _decision_text(contenu, saisines):
+    text = html_to_text(contenu)
+    saisines_text = html_to_text(saisines)
+    return f"{text}\n{saisines_text}" if saisines_text else text
+
+
+def _fts_update(fts_path):
+    """Corpus the full-text index was built from, or None if it is missing, stale or unreadable."""
+    if not os.path.exists(fts_path):
+        return None
+    conn = sqlite3.connect(f"file:{fts_path}?mode=ro", uri=True)
+    try:
+        meta = dict(conn.execute("SELECT key, value FROM meta"))
+    except sqlite3.DatabaseError:
+        return None
+    finally:
+        conn.close()
+    if meta.get("fonds") != FONDS or meta.get("fts_schema_version") != str(FTS_SCHEMA_VERSION):
+        return None
+    return meta.get("last_update")
+
+
+def _missing_indexes(conn):
+    names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    return set(CONSTIT_INDEXES) - names
 
 
 def _current_update(db_path):
@@ -145,6 +252,7 @@ def _rebuild(db_path, global_archive, deltas):
         )
         _apply_archive(conn, *global_archive)
         _apply_deltas(conn, deltas)
+        create_indexes(conn)
     except BaseException:
         conn.close()
         os.remove(tmp_path)
@@ -154,13 +262,16 @@ def _rebuild(db_path, global_archive, deltas):
 
 
 def _apply_deltas(conn, deltas):
-    """Apply, in date order, the deltas newer than the corpus and not applied yet."""
+    """Apply, in date order, the deltas newer than the corpus and not applied yet. Returns how many."""
     current = conn.execute("SELECT value FROM meta WHERE key = 'last_update'").fetchone()[0]
     applied = {r[0] for r in conn.execute("SELECT name FROM archives")}
+    count = 0
     for date, path in deltas:
         if date > current and path.name not in applied:
             _apply_archive(conn, date, path)
             current = date
+            count += 1
+    return count
 
 
 def _apply_archive(conn, date, path):

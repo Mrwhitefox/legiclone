@@ -1,3 +1,4 @@
+import re
 import shutil
 import sqlite3
 
@@ -5,7 +6,7 @@ import libarchive
 import pytest
 
 from conftest import CONSTIT_DELTA_ARCHIVE, CONSTIT_GLOBAL_ARCHIVE, FIXTURES
-from legiclone.importers.constit import ConstitImportError, import_constit
+from legiclone.importers.constit import CONSTIT_INDEXES, ConstitImportError, import_constit
 from legiclone.text import html_to_text
 
 DC_71_44 = "CONSTEXT000017665605"
@@ -13,6 +14,10 @@ FNR_59_1 = "CONSTEXT000017665082"
 ORGA_81_31 = "CONSTEXT000017667336"
 AN_93_1615 = "CONSTEXT000017667265"
 DELTA_QPC = "CONSTEXT000055127817"
+
+
+def run(db_path, tarballs_dir):
+    return import_constit(db_path, tarballs_dir, db_path.with_name("constit-fts.sqlite"))
 
 
 def count(conn, where="1"):
@@ -47,7 +52,7 @@ def write_delta(path, files):
 # Import of the fixtures
 
 def test_global_then_delta(constit_import, constit_db):
-    corpus = constit_import[1]
+    corpus = constit_import[2]
     assert (corpus.fonds, corpus.last_update, corpus.corpus_date) == ("CONSTIT", "20261123-213608", "2026-11-23")
     assert count(constit_db) == 15 + 6
     assert count(constit_db, f"id = '{DELTA_QPC}'") == 1
@@ -95,19 +100,20 @@ def test_numero_is_not_unique(constit_db):
 def test_idempotent(constit_import, tmp_path):
     d = tarballs(tmp_path, CONSTIT_GLOBAL_ARCHIVE, CONSTIT_DELTA_ARCHIVE)
     db_path = tmp_path / "constit.sqlite"
-    import_constit(db_path, d)
-    before = db_path.read_bytes()
-    corpus = import_constit(db_path, d)
+    run(db_path, d)
+    fts_path = db_path.with_name("constit-fts.sqlite")
+    before = db_path.read_bytes(), fts_path.read_bytes()
+    corpus = run(db_path, d)
     assert corpus.last_update == "20261123-213608"
-    assert db_path.read_bytes() == before
+    assert (db_path.read_bytes(), fts_path.read_bytes()) == before
 
 
 def test_delta_applied_on_existing_base(tmp_path):
     d = tarballs(tmp_path, CONSTIT_GLOBAL_ARCHIVE)
     db_path = tmp_path / "constit.sqlite"
-    assert import_constit(db_path, d).last_update == "20261108-140000"
+    assert run(db_path, d).last_update == "20261108-140000"
     shutil.copy(FIXTURES / CONSTIT_DELTA_ARCHIVE, d / CONSTIT_DELTA_ARCHIVE)
-    assert import_constit(db_path, d).last_update == "20261123-213608"
+    assert run(db_path, d).last_update == "20261123-213608"
     conn = sqlite3.connect(db_path)
     assert count(conn) == 21
     conn.close()
@@ -124,7 +130,7 @@ def test_delta_replaces_and_deletes(tmp_path):
                 {path: changed, "liste_suppression_constit.dat": deletions})
 
     db_path = tmp_path / "constit.sqlite"
-    assert import_constit(db_path, d).last_update == "20261130-120000"
+    assert run(db_path, d).last_update == "20261130-120000"
     conn = sqlite3.connect(db_path)
     assert conn.execute("SELECT solution, _archive FROM decisions WHERE id = ?", (DC_71_44,)).fetchone() == (
         "Solution corrigée", "CONSTIT_20261130-120000.tar.gz")
@@ -139,7 +145,7 @@ def test_delta_older_than_global_is_ignored(tmp_path):
     write_delta(d / "CONSTIT_20261101-000000.tar.gz",
                 {"liste_suppression_constit.dat": f"{fnr_path}\n".encode()})
     db_path = tmp_path / "constit.sqlite"
-    import_constit(db_path, d)
+    run(db_path, d)
     conn = sqlite3.connect(db_path)
     assert count(conn, f"id = '{FNR_59_1}'") == 1
     assert count(conn, "1") == 15
@@ -149,9 +155,9 @@ def test_delta_older_than_global_is_ignored(tmp_path):
 def test_newer_global_rebuilds_base(tmp_path):
     d = tarballs(tmp_path, CONSTIT_GLOBAL_ARCHIVE, CONSTIT_DELTA_ARCHIVE)
     db_path = tmp_path / "constit.sqlite"
-    import_constit(db_path, d)
+    run(db_path, d)
     shutil.copy(FIXTURES / CONSTIT_GLOBAL_ARCHIVE, d / "Freemium_constit_global_20261201-000000.tar.gz")
-    assert import_constit(db_path, d).last_update == "20261201-000000"
+    assert run(db_path, d).last_update == "20261201-000000"
     conn = sqlite3.connect(db_path)
     assert count(conn) == 15  # the older delta is not reapplied over the newer global archive
     assert not (tmp_path / "constit.sqlite.tmp").exists()
@@ -163,17 +169,97 @@ def test_newer_global_rebuilds_base(tmp_path):
 def test_no_archive(tmp_path):
     (tmp_path / "empty").mkdir()
     with pytest.raises(ConstitImportError, match="Aucune archive globale"):
-        import_constit(tmp_path / "constit.sqlite", tmp_path / "empty")
+        run(tmp_path / "constit.sqlite", tmp_path / "empty")
 
 
 def test_invalid_xml_leaves_base_untouched(tmp_path):
     d = tarballs(tmp_path, CONSTIT_GLOBAL_ARCHIVE)
     db_path = tmp_path / "constit.sqlite"
-    import_constit(db_path, d)
+    run(db_path, d)
     write_delta(d / "CONSTIT_20261130-120000.tar.gz", {"constit/global/CONS/TEXT/x/CONSTEXT1.xml": b"<oops>"})
     with pytest.raises(ConstitImportError, match="XML illisible"):
-        import_constit(db_path, d)
+        run(db_path, d)
     conn = sqlite3.connect(db_path)
     assert conn.execute("SELECT value FROM meta WHERE key = 'last_update'").fetchone()[0] == "20261108-140000"
     assert count(conn, "1") == 15
     conn.close()
+
+
+# Indexes and full-text index (ADR 0006)
+
+def test_lc_indexes_present(constit_db):
+    names = {r[0] for r in constit_db.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    assert set(CONSTIT_INDEXES) <= names
+
+
+@pytest.mark.parametrize(
+    "index, sql",
+    [
+        ("lc_decisions_numero", "SELECT id FROM decisions WHERE numero = '2010-1' AND nature = 'QPC'"),
+        ("lc_decisions_numero", "SELECT id FROM decisions WHERE numero >= '2010-1 ' AND numero < '2010-1!'"),
+        ("lc_decisions_date", "SELECT id FROM decisions ORDER BY date_dec DESC LIMIT 20"),
+        ("lc_decisions_nature_date",
+         "SELECT id FROM decisions WHERE nature = 'QPC' ORDER BY date_dec DESC LIMIT 20"),
+    ],
+)
+def test_queries_use_their_index(constit_db, index, sql):
+    plan = " ".join(r[3] for r in constit_db.execute("EXPLAIN QUERY PLAN " + sql))
+    assert re.search(rf"INDEX {index}\b", plan), plan
+    if " WHERE " in sql:
+        assert "SCAN" not in plan, plan
+
+
+@pytest.fixture
+def constit_fts(constit_import):
+    conn = sqlite3.connect(f"file:{constit_import[1]}?mode=ro", uri=True)
+    yield conn
+    conn.close()
+
+
+def search(conn, query):
+    return [r[0] for r in conn.execute(
+        "SELECT id FROM decisions_fts WHERE decisions_fts MATCH ? ORDER BY rank", (query,))]
+
+
+def test_fts_indexes_every_decision(constit_db, constit_fts):
+    assert constit_fts.execute("SELECT count(*) FROM decisions_fts").fetchone()[0] == count(constit_db)
+
+
+def test_fts_finds_decision(constit_fts):
+    assert DC_71_44 in search(constit_fts, '"liberté d\'association"')
+
+
+def test_fts_ignores_accents(constit_fts):
+    assert search(constit_fts, "liberte") == search(constit_fts, "liberté") != []
+
+
+def test_fts_text_is_clean(constit_fts):
+    texte = constit_fts.execute("SELECT texte FROM decisions_fts WHERE id = ?", (DC_71_44,)).fetchone()[0]
+    assert "<br" not in texte and "&amp;" not in texte
+
+
+def test_fts_meta_matches_corpus(constit_import, constit_fts):
+    meta = dict(constit_fts.execute("SELECT key, value FROM meta"))
+    assert (meta["fonds"], meta["last_update"]) == ("CONSTIT", constit_import[2].last_update)
+    assert not constit_import[1].with_name(constit_import[1].name + ".tmp").exists()
+
+
+def test_fts_rebuilt_after_delta(tmp_path):
+    d = tarballs(tmp_path, CONSTIT_GLOBAL_ARCHIVE)
+    db_path = tmp_path / "constit.sqlite"
+    run(db_path, d)
+    shutil.copy(FIXTURES / CONSTIT_DELTA_ARCHIVE, d / CONSTIT_DELTA_ARCHIVE)
+    run(db_path, d)
+    conn = sqlite3.connect(db_path.with_name("constit-fts.sqlite"))
+    assert conn.execute("SELECT value FROM meta WHERE key = 'last_update'").fetchone()[0] == "20261123-213608"
+    assert conn.execute("SELECT count(*) FROM decisions_fts WHERE id = ?", (DELTA_QPC,)).fetchone()[0] == 1
+    conn.close()
+
+
+def test_missing_fts_rebuilt_without_new_archive(tmp_path):
+    d = tarballs(tmp_path, CONSTIT_GLOBAL_ARCHIVE)
+    db_path = tmp_path / "constit.sqlite"
+    run(db_path, d)
+    db_path.with_name("constit-fts.sqlite").unlink()
+    run(db_path, d)
+    assert db_path.with_name("constit-fts.sqlite").exists()

@@ -17,7 +17,9 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from legiclone.mcp import create_mcp, mcp_routes
-from legiclone.models import Article, ArticleHit, ArticleVersion, Document, Link, Section, Text, TextHit, TocEntry
+from legiclone.models import (
+    Article, ArticleHit, ArticleVersion, Decision, DecisionHit, Document, Link, Section, Text, TextHit, TocEntry,
+)
 from legiclone.store.legi import MAX_LIMIT, SearchUnavailable
 from legiclone.web import mount_web, render_error
 
@@ -148,7 +150,7 @@ def create_app(library, host="127.0.0.1"):
         return {"data": [_corpus(s) for s in library.stores()]}
 
     @app.get("/api/{fonds}/documents/{document_id}", response_model=Envelope[Document],
-             summary="Résumé commun d'un document par identifiant DILA (LEGIARTI…, LEGITEXT…)")
+             summary="Résumé commun d'un document par identifiant DILA (LEGIARTI…, LEGITEXT…, CONSTEXT…)")
     def get_document(fonds: str, document_id: str):
         store = library.get(fonds)
         if store is None:
@@ -160,6 +162,9 @@ def create_app(library, host="127.0.0.1"):
 
     if legi := library.get("legi"):
         app.include_router(legi_router(legi), prefix="/api/legi")
+    for store in library.stores():
+        if store.kind == "decisions":
+            app.include_router(decisions_router(store), prefix=f"/api/{store.corpus.key}")
 
     app.router.routes.extend(mcp_routes(mcp, host))
     mount_web(app)
@@ -261,5 +266,54 @@ def legi_router(store):
     def search_texts(q: Q, nature: str | None = None, state: str | None = None, at: SearchDateParam = None,
                      limit: Limit = 20, offset: Offset = 0):
         return envelope([asdict(h) for h in store.search_texts(q, nature, state, at, limit, offset)])
+
+    return r
+
+
+def decisions_router(store):
+    """Routes of a fonds of decisions (CONSTIT…), to mount under `/api/<fonds>`.
+
+    A decision has a decision date, neither state nor validity dates (ADR 0005).
+    """
+    r = APIRouter()
+    fonds = store.corpus.fonds
+    Limit = Annotated[int, Query(ge=1, le=MAX_LIMIT)]
+    Offset = Annotated[int, Query(ge=0)]
+    Nature = Annotated[str | None, Query(description="Nature DILA : DC, QPC, AN, L…")]
+
+    def envelope(data):
+        return _envelope(store, data)
+
+    @r.get("/corpus", response_model=Envelope[Corpus], summary=f"Corpus {fonds} chargé")
+    def get_corpus():
+        return envelope(_corpus(store))
+
+    @r.get("/decisions/{decision_id}", response_model=Envelope[Decision],
+           summary="Décision par identifiant DILA (CONSTEXT…)")
+    def get_decision(decision_id: str):
+        decision = store.decision(decision_id)
+        if decision is None:
+            raise HTTPException(404, "Décision introuvable.")
+        return envelope(asdict(decision))
+
+    @r.get("/decisions", response_model=Envelope[list[DecisionHit]],
+           summary="Décisions par numéro (« 2010-1 », « 2010-1 QPC »), ou les plus récentes sans numéro")
+    def get_decisions(
+        number: Annotated[str | None, Query(alias="numero", description="Numéro de la décision, nature facultative. "
+                                            "Un numéro n'est pas unique : la réponse peut en contenir plusieurs.")]
+        = None,
+        nature: Nature = None, limit: Limit = 20, offset: Offset = 0,
+    ):
+        if number:
+            hits = store.decisions_by_number(number, nature)
+        else:
+            hits = store.recent(nature, limit, offset)
+        return envelope([asdict(h) for h in hits])
+
+    @r.get("/search", response_model=Envelope[list[DecisionHit]],
+           summary="Recherche plein texte dans les décisions (titre et texte)")
+    def search(q: Annotated[str, Query(min_length=1, description='Mots ou "expressions", tous requis.')],
+               nature: Nature = None, limit: Limit = 20, offset: Offset = 0):
+        return envelope([asdict(h) for h in store.search(q, nature, limit, offset)])
 
     return r

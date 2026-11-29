@@ -39,6 +39,8 @@ class SearchUnavailable(Exception):
 class LegiStore:
     """Read-only LEGI corpus: `legi.sqlite` and, for search, `legi-fts.sqlite`."""
 
+    kind = "texts"  # versioned texts (ADR 0005)
+
     def __init__(self, db_path, fts_path=None):
         self._db = _connect_ro(db_path)
         try:
