@@ -17,6 +17,7 @@ from legiclone.store.legi import SearchUnavailable
 
 HERE = Path(__file__).parent
 PAGE_SIZE = 20
+MAX_SECTION_ARTICLES = 500  # beyond this, a section page shows its tree instead of the articles' text
 CSP = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'"
 
 STATES = {
@@ -116,8 +117,19 @@ def _router():
             if current is None or current.cid != cid:
                 return render_error(request, 404, f"Section {section} introuvable dans ce texte ou non en vigueur "
                                                   "à cette date.")
-        toc = store.toc(cid, section or None, at)
-        return render(request, "text.html", text=version, toc=toc, at=at, section=current)
+        if current is None:
+            # First level, as on Légifrance: the whole tree of sections, then the text of first-level articles.
+            tree = store.toc_tree(cid, None, at, articles=False)
+            ids = [e.id for e in store.toc(cid, None, at) if e.kind == "article"]
+        else:
+            # Inside the tree: the text of every article of the section and of its sub-sections.
+            tree = store.toc_tree(cid, section, at)
+            ids = list(_article_ids(tree))
+        too_big = len(ids) > MAX_SECTION_ARTICLES
+        articles = {} if too_big else store.articles(ids)
+        return render(request, "text.html", text=version, at=at, section=current, nodes=tree,
+                      articles=articles, root_articles=[] if current else [articles[i] for i in ids if i in articles],
+                      too_big=too_big, article_count=len(ids))
 
     @r.get("/textes/{cid}/articles/{num}")
     def article_at(request: Request, cid: str, num: str, date: str = ""):
@@ -136,6 +148,14 @@ def _router():
         return _article_page(request, article, None)
 
     return r
+
+
+def _article_ids(nodes):
+    for node in nodes:
+        if node.entry.kind == "article":
+            yield node.entry.id
+        else:
+            yield from _article_ids(node.children)
 
 
 def _article_page(request, article, at):

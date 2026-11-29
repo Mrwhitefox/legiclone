@@ -79,6 +79,14 @@ class TocEntry:
 
 
 @dataclass(frozen=True)
+class TocNode:
+    """A table of contents entry with its sub-entries (empty for articles)."""
+
+    entry: TocEntry
+    children: tuple["TocNode", ...]
+
+
+@dataclass(frozen=True)
 class Link:
     """A link between two DILA objects, seen from the requested object.
 

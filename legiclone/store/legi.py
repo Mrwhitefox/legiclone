@@ -11,7 +11,7 @@ from datetime import date as Date
 
 from legiclone.importers.legi import FTS_SCHEMA_VERSION, LEGI_INDEXES, LegiImportError, check_schema
 from legiclone.models import (
-    Article, ArticleHit, ArticleVersion, Link, Section, SectionRef, TextHit, Text, TocEntry,
+    Article, ArticleHit, ArticleVersion, Link, Section, SectionRef, TextHit, Text, TocEntry, TocNode,
 )
 from legiclone.text import html_to_text
 
@@ -205,6 +205,39 @@ class LegiStore:
             for element, num, title, position, etat, debut, fin in rows
         ]
 
+    def toc_tree(self, cid, parent=None, at=None, articles=True):
+        """The table of contents of text `cid` below `parent` (None: whole text) at date `at`, as a tree.
+
+        With `articles=False`, only sections are kept (and walked through).
+        """
+        at = _iso(at)
+        seen = {parent}
+
+        def walk(parent_id):
+            nodes = []
+            for entry in self.toc(cid, parent_id, at):
+                if entry.kind == "article":
+                    if articles:
+                        nodes.append(TocNode(entry, ()))
+                elif entry.id not in seen:  # guards against a cycle in the data
+                    seen.add(entry.id)
+                    nodes.append(TocNode(entry, walk(entry.id)))
+            return tuple(nodes)
+
+        return walk(parent)
+
+    def articles(self, article_ids):
+        """{id: Article} for the article versions `article_ids` (LEGIARTI…); unknown ids are left out."""
+        ids = list(dict.fromkeys(article_ids))
+        rows = []
+        for i in range(0, len(ids), 500):  # stay below SQLite's limit on bound parameters
+            batch = ids[i:i + 500]
+            rows += self._db.execute(
+                f"SELECT {_ARTICLE_COLS} FROM articles WHERE id IN ({','.join('?' * len(batch))})", batch
+            ).fetchall()
+        titles = self._text_titles({r[1] for r in rows})
+        return {r[0]: self._article(r, titles) for r in rows}
+
     # Links
 
     def links(self, object_id):
@@ -286,11 +319,13 @@ class LegiStore:
         state = "VIGUEUR" if valid_from <= self.corpus.corpus_date else "VIGUEUR_DIFF"
         return state, True, valid_from, valid_until
 
-    def _article(self, row):
+    def _article(self, row, titles=None):
         id_, cid, num, etat, debut, fin, section, bloc, nota = row
+        if titles is None:
+            titles = self._text_titles({cid})
         return Article(
             id_, cid, num, *self._validity(etat, debut, fin),
-            text_title=self._text_titles({cid}).get(cid), section_id=section,
+            text_title=titles.get(cid), section_id=section,
             text=html_to_text(bloc), note=html_to_text(nota),
         )
 

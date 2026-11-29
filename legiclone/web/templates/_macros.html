@@ -10,3 +10,41 @@
 <label>Date de vigueur <input type="date" name="date" value="{{ at or '' }}"></label>
 <small>Vide : aujourd'hui.</small>
 {%- endmacro %}
+
+{% macro article_block(a, at) -%}
+<article id="{{ a.id }}">
+  <p class="article-num"><a href="{% if a.num %}/textes/{{ a.cid|path }}/articles/{{ a.num|path }}{{ qs(date=at) }}{% else %}/articles/{{ a.id|path }}{% endif %}">Article {{ a.num or '(sans numéro)' }}</a></p>
+  <p class="meta">{{ id(a.id) }} {{ validity(a) }}</p>
+  <div class="article-text">{{ a.text }}</div>
+  {% if a.note %}<div class="article-text note"><strong>Nota :</strong> {{ a.note }}</div>{% endif %}
+</article>
+{%- endmacro %}
+
+{# Nested list of the sections of `nodes` (and of their articles, if the tree holds any), as links. #}
+{% macro tree(nodes, cid, at) -%}
+<ul class="tree">
+{% for n in nodes %}{% set e = n.entry %}
+  {% if e.kind == 'section' %}
+  <li class="section"><a href="/textes/{{ cid|path }}{{ qs(date=at, section=e.id) }}">{{ e.title or e.num or e.id }}</a>
+    {%- if n.children %}{{ tree(n.children, cid, at) }}{% endif %}</li>
+  {% else %}
+  <li class="article"><a href="/textes/{{ cid|path }}/articles/{{ e.num|path }}{{ qs(date=at) }}">Article {{ e.num }}</a></li>
+  {% endif %}
+{% endfor %}
+</ul>
+{%- endmacro %}
+
+{# Text of the articles of `nodes`, under the headings of their sections (h3 to h6). #}
+{% macro content(nodes, articles, cid, at, level=3) -%}
+{% for n in nodes %}{% set e = n.entry %}
+  {% if e.kind == 'section' %}
+  <section class="sub">
+    <h{{ level }} id="{{ e.id }}"><a href="/textes/{{ cid|path }}{{ qs(date=at, section=e.id) }}">{{ e.title or e.num or e.id }}</a></h{{ level }}>
+    <p class="meta">{{ id(e.id) }} {{ validity(e) }}</p>
+    {{ content(n.children, articles, cid, at, [level + 1, 6]|min) }}
+  </section>
+  {% elif articles[e.id] %}
+  {{ article_block(articles[e.id], at) }}
+  {% endif %}
+{% endfor %}
+{%- endmacro %}

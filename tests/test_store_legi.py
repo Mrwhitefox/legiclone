@@ -148,6 +148,34 @@ def test_toc_of_tnc_uses_the_version_in_force(legi_store):
 
 
 
+def test_toc_tree_of_sections(legi_store):
+    tree = legi_store.toc_tree(CODE_CIVIL, at="2020-01-01", articles=False)
+
+    def walk(nodes):
+        for n in nodes:
+            yield n.entry
+            yield from walk(n.children)
+
+    entries = list(walk(tree))
+    assert all(e.kind == "section" for e in entries)
+    assert CHAPITRE_1ER in {e.id for e in entries}  # four levels down
+
+
+def test_toc_tree_of_a_section(legi_store):
+    (chapter,) = [n for n in legi_store.toc_tree(CODE_CIVIL, "LEGISCTA000032021486", "2020-01-01")
+                  if n.entry.id == CHAPITRE_1ER]
+    assert [n.entry.num for n in chapter.children] == ["1240", "1241", "1242", "1243", "1244"]
+    assert all(n.children == () for n in chapter.children)
+
+
+def test_articles_by_id(legi_store):
+    found = legi_store.articles(["LEGIARTI000032041571", "LEGIARTI000000000000", "LEGIARTI000032041559"])
+    assert set(found) == {"LEGIARTI000032041571", "LEGIARTI000032041559"}
+    assert found["LEGIARTI000032041571"].num == "1240"
+    assert found["LEGIARTI000032041571"].text_title == "Code civil"
+    assert legi_store.articles([]) == {}
+
+
 def test_codes(legi_store):
     codes = legi_store.codes()
     assert [(c.cid, c.title, c.nature, c.state) for c in codes] == [

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import validity, id, date_field %}
+{% from "_macros.html" import validity, id, date_field, tree, content, article_block %}
 {% block title %}{{ text.title or text.cid }}{% endblock %}
 {% block main %}
 <h1>{{ text.title or text.cid }}</h1>
@@ -25,19 +25,28 @@
 </nav>
 <h2>{{ section.title or section.num or section.id }}</h2>
 <p class="meta">{{ id(section.id) }} {{ validity(section) }}</p>
+{% if too_big %}
+<p class="warning">Section trop volumineuse ({{ article_count }} articles) pour être affichée d'un bloc :
+  choisir une sous-section ou un article.</p>
+{{ tree(nodes, text.cid, at) }}
+{% elif nodes %}
+{% set subsections = nodes|selectattr('entry.kind', 'equalto', 'section')|list %}
+{% if subsections %}
+<nav aria-label="Sommaire de la section"><ul class="tree local">
+  {% for n in subsections %}<li class="section"><a href="#{{ n.entry.id }}">{{ n.entry.title or n.entry.num or n.entry.id }}</a></li>{% endfor %}
+</ul></nav>
+{% endif %}
+{{ content(nodes, articles, text.cid, at) }}
+{% else %}<p>Aucune entrée en vigueur à cette date.</p>{% endif %}
+
 {% else %}
 <h2>Sommaire</h2>
+{% if nodes %}{{ tree(nodes, text.cid, at) }}{% endif %}
+{% if too_big %}
+<p class="warning">Texte trop volumineux ({{ article_count }} articles) pour être affiché d'un bloc.</p>
+{% else %}
+{% for a in root_articles %}{{ article_block(a, at) }}{% endfor %}
 {% endif %}
-{% if toc %}
-<ul class="toc">
-{% for e in toc %}
-  {% if e.kind == 'section' %}
-  <li class="section"><a href="/textes/{{ text.cid|path }}{{ qs(date=at, section=e.id) }}">{{ e.title or e.id }}</a></li>
-  {% else %}
-  <li class="article"><a href="/textes/{{ text.cid|path }}/articles/{{ e.num|path }}{{ qs(date=at) }}">Article {{ e.num }}</a>
-    <span class="meta">{{ id(e.id) }} {{ validity(e) }}</span></li>
-  {% endif %}
-{% endfor %}
-</ul>
-{% else %}<p>Aucune entrée en vigueur à cette date.</p>{% endif %}
+{% if not nodes and not article_count %}<p>Aucune entrée en vigueur à cette date.</p>{% endif %}
+{% endif %}
 {% endblock %}

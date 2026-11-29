@@ -11,6 +11,7 @@ CODE_CIVIL = "LEGITEXT000006070721"
 ART_1240 = "LEGIARTI000032041571"
 ART_1242_OLD = "LEGIARTI000006437058"
 CHAPITRE_1ER = "LEGISCTA000032021488"
+LOI_70_1208 = "JORFTEXT000000874448"
 SOURCE = "DILA, fonds LEGI (open data Légifrance), corpus du 2026-11-16"
 REMOTE = re.compile(r"https?://|//[a-z0-9.-]+\.[a-z]{2,}/", re.I)
 
@@ -65,11 +66,29 @@ def test_article_history(client):
     assert "LEGIARTI000051786000" in html
 
 
-def test_text_and_toc(client):
+def test_text_root_shows_whole_tree(client):
     html = page(client, f"/textes/{CODE_CIVIL}", date="2020-01-01")
-    assert "section=LEGISCTA" in html
-    html = page(client, f"/textes/{CODE_CIVIL}", date="2020-01-01", section=CHAPITRE_1ER)
+    assert f"section={CHAPITRE_1ER}" in html  # four levels down
+    assert "Tout fait quelconque" not in html  # no article text at the root of a code
+
+
+def test_section_shows_articles_text(client):
+    html = page(client, f"/textes/{CODE_CIVIL}", date="2020-01-01", section="LEGISCTA000032021486")
+    assert f'id="{CHAPITRE_1ER}"' in html and f'href="#{CHAPITRE_1ER}"' in html  # sub-section and local toc
+    assert f'id="{ART_1240}"' in html and "Tout fait quelconque de l&#39;homme" in html
     assert f'/textes/{CODE_CIVIL}/articles/1240?date=2020-01-01' in html
+
+
+def test_big_section_shows_tree(client, monkeypatch):
+    monkeypatch.setattr(legiclone.web, "MAX_SECTION_ARTICLES", 2)
+    html = page(client, f"/textes/{CODE_CIVIL}", date="2020-01-01", section=CHAPITRE_1ER)
+    assert "trop volumineuse" in html and "Tout fait quelconque" not in html
+    assert f'/textes/{CODE_CIVIL}/articles/1240?date=2020-01-01' in html
+
+
+def test_text_without_sections_shows_articles(client):
+    html = page(client, f"/textes/{LOI_70_1208}", date="2010-01-01")
+    assert 'id="LEGIARTI000006272797"' in html
 
 
 def test_search(client):
