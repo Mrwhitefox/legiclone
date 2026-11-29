@@ -1,0 +1,22 @@
+# Échantillon CONSTIT : une décision par ligne, numéro suivi de la nature (comme sur Légifrance),
+# ou identifiant DILA (CONSTEXT…). Commentaires après « # ».
+# Dans le XML, NUMERO ne contient que le numéro (« 71-44 ») et NATURE la nature (« DC »).
+
+# Décisions courantes, par nature
+71-44 DC      # Liberté d'association (16 juillet 1971) : décision ancienne
+2023-849 DC   # Réforme des retraites (14 avril 2023) : texte long, nombreux visas
+2010-1 QPC    # Première QPC (28 mai 2010)
+2019-1 RIP    # Référendum d'initiative partagée (Aéroports de Paris)
+2017-169 PDR  # Proclamation des résultats de l'élection présidentielle de 2017
+91-166 L      # Délégalisation (art. 37 al. 2)
+93-1615 AN    # Contentieux électoral, Assemblée nationale
+81-31 ORGA    # Décision d'organisation
+CONSTEXT000017665082  # 59-1 FNR : fin de non-recevoir, parmi les plus anciennes
+
+# Cas particuliers de numérotation
+CONSTEXT000017665181  # 61-1 AUTR ┐ même numéro,
+CONSTEXT000017665059  # 61-1 AR16 ┘ natures différentes
+CONSTEXT000046216504  # 2022-5813 AN / (QPC) ┐ même numéro et même nature,
+CONSTEXT000047955984  # 2022-5813 AN / (QPC) ┘ deux décisions distinctes ; « AN / » fait partie du numéro
+CONSTEXT000017667675  # 93-1205 ET AUTRES (AN) : numéro composé
+CONSTEXT000047254191  # 2022-5786 R (AN) : décision en rectification d'erreur matérielle

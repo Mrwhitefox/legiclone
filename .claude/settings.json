@@ -1,5 +1,9 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(ls data/tarballs)",
+      "Bash(ls data/tarballs/)"
+    ],
     "deny": [
       "Read(./data/**)"
     ]
