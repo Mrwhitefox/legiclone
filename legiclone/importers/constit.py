@@ -19,7 +19,7 @@ import libarchive
 from lxml import etree
 
 from legiclone.models import CorpusInfo
-from legiclone.text import html_to_text
+from legiclone.text import fix_double_escaped_entities, html_to_text
 
 FONDS = "CONSTIT"
 SCHEMA_VERSION = 1
@@ -349,10 +349,10 @@ def _decision_row(data, name, archive_name, mtime):
 
 
 def _inner_html(element):
-    """Markup inside `element`, as in the XML file; None if the element is absent or empty."""
+    """Markup inside `element`, double-escaped entities repaired; None if the element is absent or empty."""
     if element is None:
         return None
     parts = [html.escape(element.text or "", quote=False)]
     parts += (etree.tostring(child, encoding="unicode", with_tail=True) for child in element)
     content = "".join(parts)
-    return content if content.strip() else None
+    return fix_double_escaped_entities(content) if content.strip() else None

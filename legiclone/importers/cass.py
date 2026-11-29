@@ -19,7 +19,7 @@ import libarchive
 from lxml import etree
 
 from legiclone.models import CorpusInfo
-from legiclone.text import fix_cp1252, html_to_text
+from legiclone.text import fix_cp1252, fix_double_escaped_entities, html_to_text
 
 FONDS = "CASS"
 SCHEMA_VERSION = 1
@@ -433,5 +433,5 @@ def _inner_html(element):
 
 def _html(element):
     """Inner HTML of `element` with cp1252 punctuation and double-escaped line breaks repaired."""
-    content = fix_cp1252(_inner_html(element))
+    content = fix_double_escaped_entities(fix_cp1252(_inner_html(element)))
     return _ESCAPED_BR_RE.sub("<br/>", content) if content else content

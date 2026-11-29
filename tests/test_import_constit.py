@@ -87,7 +87,6 @@ def test_contenu_is_html_kept_as_published(constit_db):
     assert "<br/>" in contenu
     text = html_to_text(contenu)
     assert "<br" not in text and "association" in text.lower()
-    assert count(constit_db, "contenu LIKE '%&amp;%'") > 0  # entities stay escaped: valid HTML
 
 
 def test_numero_is_not_unique(constit_db):
@@ -263,3 +262,10 @@ def test_missing_fts_rebuilt_without_new_archive(tmp_path):
     db_path.with_name("constit-fts.sqlite").unlink()
     run(db_path, d)
     assert db_path.with_name("constit-fts.sqlite").exists()
+
+
+def test_double_escaped_entities_repaired(constit_db, constit_fts):
+    # Recent DILA files contain `&amp;nbsp;`, shown literally as "&nbsp;" if kept.
+    assert count(constit_db, "contenu LIKE '%&amp;nbsp;%' OR saisines LIKE '%&amp;nbsp;%'") == 0
+    assert count(constit_db, "contenu LIKE '%' || char(160) || '%'") > 0
+    assert constit_fts.execute("SELECT count(*) FROM decisions_fts WHERE texte LIKE '%nbsp%'").fetchone()[0] == 0

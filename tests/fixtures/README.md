@@ -61,6 +61,8 @@ la nature (`DC`, `QPC`…) est dans `NATURE`.
   `CONSTEXT000047955984`. Seul l'identifiant DILA est unique.
 - **Numéros composés** : 93-1205 ET AUTRES (AN), 2022-5786 R (AN, requête en contentieux électoral).
   Ailleurs dans le fonds : plages (« 2008-4509 À 2008-4514 »), listes (« 2017-5126/2017-5364/2018-5625 R »).
+- **Entités doublement échappées** : les décisions du delta contiennent `&amp;nbsp;` (affiché « &nbsp; » si conservé),
+  réparé à l'import (`fix_double_escaped_entities`).
 
 ## Régénérer l'échantillon
 
@@ -181,7 +183,7 @@ Le texte parent d'un article ou d'une section se lit dans `CONTEXTE/TEXTE/@cid`.
   `DATE_TEXTE` = `2999-01-01` (`JORFTEXT000000879333`), `DATE_PUBLI` = `2999-01-01` (`JORFTEXT000000879112`).
 - **Liens** : vers des articles LEGI (`JORFTEXT000000879177`), `CODIFICATION` (`JORFTEXT000000877840`),
   vers KALI (`JORFTEXT000000878230`, 79 fichiers, le plus gros texte de l'échantillon).
-- **Encodage** : entité numérique cp1252 (`JORFTEXT000000328058`), `&lt;br` échappé (`JORFTEXT000000879168`).
+- **Encodage** : entité numérique cp1252 (`JORFTEXT000000328058`), `&lt;br` échappé (`JORFTEXT000000879168`). Entité doublement échappée (`&amp;quot;`), réparée à l'import.
 - **Conteneurs** : un JO des années 2020 (`JORFCONT000048424516`, avec son ELI `eli/jo/2023/11/19/0268`)
   et un JO dont `DATE_PUBLI` vaut `2999-01-01` (`JORFCONT000000001679`).
 - **ELI vide** : `eli/decret/2024/4/3/MENE2404306D/jo/article_d._531-5-1/versions.xml` fait 0 octet (une cinquantaine dans l'archive).

@@ -133,9 +133,18 @@
   }
 
   // Historique
+  // Une recherche est identifiée par sa requête normalisée (casse, espaces) : la plus récente l'emporte.
+  const searchKey = (s) => String(s.q || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const dedupe = (arr, key) => {
+    const seen = new Set();
+    return arr.filter((x) => { const k = key(x); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+  };
   const history = () => {
     const h = store.get('lc.history', {});
-    return { searches: Array.isArray(h.searches) ? h.searches : [], docs: Array.isArray(h.docs) ? h.docs : [] };
+    return {
+      searches: dedupe(Array.isArray(h.searches) ? h.searches : [], searchKey),
+      docs: dedupe(Array.isArray(h.docs) ? h.docs : [], (d) => d.url),
+    };
   };
   const push = (arr, item, same) => [item, ...arr.filter((x) => !same(x))].slice(0, MAX);
   function record() {
@@ -143,10 +152,10 @@
     let changed = false;
     if (location.pathname === '/recherche') {
       const p = new URLSearchParams(location.search);
-      const q = (p.get('q') || '').trim();
+      const q = (p.get('q') || '').trim().replace(/\s+/g, ' ');
       if (q) {
         const item = { q, type: p.get('type') || '', date: p.get('date') || '' };
-        h.searches = push(h.searches, item, (x) => x.q === q && x.type === item.type && x.date === item.date);
+        h.searches = push(h.searches, item, (x) => searchKey(x) === searchKey(item));
         changed = true;
       }
     }

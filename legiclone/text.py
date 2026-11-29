@@ -5,6 +5,7 @@ The legal content is never altered: only markup is removed and whitespace normal
 """
 
 import re
+from html import escape, unescape
 
 from lxml import html
 
@@ -75,3 +76,24 @@ def _cp1252_char(match):
         return bytes([ord(match.group(0))]).decode("cp1252")
     except UnicodeDecodeError:
         return match.group(0)
+
+
+_DOUBLE_ESCAPED_RE = re.compile(r"&amp;(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);")
+
+
+def fix_double_escaped_entities(value):
+    """Repair HTML entities escaped twice (`&amp;nbsp;`) in an HTML fragment.
+
+    Recent CONSTIT files (and a few JORF ones) contain `&amp;nbsp;`, `&amp;quot;`…, which browsers show
+    literally. Each one is replaced by its character, re-escaped if needed (`&amp;lt;` becomes `&lt;`, never
+    a tag). Unknown entities are left as they are. None stays None.
+    """
+    if not value:
+        return value
+    return _DOUBLE_ESCAPED_RE.sub(_unescape_entity, value)
+
+
+def _unescape_entity(match):
+    entity = f"&{match.group(1)};"
+    char = unescape(entity)
+    return match.group(0) if char == entity else escape(char, quote=False)

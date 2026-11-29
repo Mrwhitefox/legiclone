@@ -1,4 +1,4 @@
-from legiclone.text import fix_cp1252, html_to_text
+from legiclone.text import fix_cp1252, fix_double_escaped_entities, html_to_text
 
 
 def test_empty():
@@ -36,3 +36,12 @@ def test_fix_cp1252():
     assert fix_cp1252("\x81") == "\x81"  # undefined in cp1252: left as is
     assert fix_cp1252("L.761\x8f1") == "L.761-1"  # JADE: &#143; used as a hyphen
     assert fix_cp1252("Président : é ü") == "Président : é ü"
+
+
+def test_fix_double_escaped_entities():
+    assert fix_double_escaped_entities(None) is None
+    assert fix_double_escaped_entities("") == ""
+    assert fix_double_escaped_entities("le 24&amp;nbsp;juillet") == "le 24\xa0juillet"
+    assert fix_double_escaped_entities("directive &amp;quot;relative&amp;#8217;") == "directive \"relative’"
+    assert fix_double_escaped_entities("&amp;lt;br&amp;gt;") == "&lt;br&gt;"  # stays text, never a tag
+    assert fix_double_escaped_entities("A &amp; B &amp;inconnu;") == "A &amp; B &amp;inconnu;"

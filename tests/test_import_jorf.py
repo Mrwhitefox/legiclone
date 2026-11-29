@@ -487,3 +487,10 @@ def test_missing_fts_and_indexes_rebuilt_without_new_archive(tmp_path):
     conn = sqlite3.connect(db_path)
     assert conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'lc_textes_nor'").fetchone()
     conn.close()
+
+
+def test_double_escaped_entities_repaired(jorf_db):
+    for table, columns in TEXT_COLUMNS.items():
+        for column in columns:
+            for (value,) in jorf_db.execute(f"SELECT {column} FROM {table}"):
+                assert not (value and re.search(r"&amp;(#?\w+);", value)), (table, column)
