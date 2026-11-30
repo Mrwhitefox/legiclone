@@ -50,4 +50,5 @@ Deux interfaces : web (humains), API REST + serveur MCP (IA). Feuille de route :
 - Procédure airgap (ADR 0007, `docs/INSTALL.md`) : `sync [--fonds legi,constit]` (seul accès réseau) produit un bundle signé de tous les fonds ;
   `import bundle <rép.> [--data-dir …]` le vérifie puis importe chacun de ses fonds.
   Image de production : cible `prod` du `Dockerfile`, service compose `app`. Test complet sans réseau, sur l'hôte : `scripts/airgap-test.sh`.
-- Version : `pyproject.toml` et `legiclone/__init__.py` (`__version__`), à modifier ensemble.
+- Version : `pyproject.toml`, `legiclone/__init__.py` (`__version__`) et les défauts de `LEGICLONE_VERSION`
+  (`Dockerfile`, `compose.yaml`), à modifier ensemble (vérifié par `tests/test_bundle.py`).

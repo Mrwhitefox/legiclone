@@ -6,7 +6,7 @@
 # Seul sync a accès au réseau.
 
 x-prod: &prod
-  image: legiclone:${LEGICLONE_VERSION:-0.1.0}
+  image: legiclone:${LEGICLONE_VERSION:-0.2.0}
   pull_policy: never
   user: "${UID:-1000}:${GID:-1000}"
 
@@ -30,7 +30,7 @@ services:
       context: .
       target: prod
       args:
-        LEGICLONE_VERSION: ${LEGICLONE_VERSION:-0.1.0}
+        LEGICLONE_VERSION: ${LEGICLONE_VERSION:-0.2.0}
     volumes:
       - ${LEGICLONE_DATA:-./data}:/data:ro
     ports:

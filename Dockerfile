@@ -27,7 +27,7 @@ RUN pip install --no-cache-dir -r /tmp/requirements-dev.txt
 WORKDIR /app
 
 FROM base AS prod
-ARG LEGICLONE_VERSION=0.1.0
+ARG LEGICLONE_VERSION=0.2.0
 LABEL org.opencontainers.image.title="LegiClone" \
       org.opencontainers.image.version="${LEGICLONE_VERSION}" \
       org.opencontainers.image.licenses="EUPL-1.2" \

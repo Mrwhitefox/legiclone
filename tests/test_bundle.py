@@ -77,6 +77,15 @@ def test_version_matches_pyproject():
     assert legiclone.__version__ == pyproject["project"]["version"]
 
 
+def test_docker_default_versions_match_pyproject():
+    # Without LEGICLONE_VERSION, `docker compose build` tags the image with these defaults.
+    root = Path(__file__).parent.parent
+    version = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
+    assert f"ARG LEGICLONE_VERSION={version}\n" in (root / "Dockerfile").read_text()
+    compose = (root / "compose.yaml").read_text()
+    assert compose.count("${LEGICLONE_VERSION:-") == compose.count(f"${{LEGICLONE_VERSION:-{version}}}") == 2
+
+
 def test_select_ignores_archives_before_latest_global(tmp_path, tarballs):
     for name in (GLOBAL_ARCHIVE, DELTA_ARCHIVE, CONSTIT_GLOBAL_ARCHIVE, CONSTIT_DELTA_ARCHIVE):
         shutil.copy(tarballs / name, tmp_path / name)
