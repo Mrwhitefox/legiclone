@@ -83,7 +83,7 @@ la configuration de Claude Code, de Claude Desktop et des autres clients, et la 
 Exemple de configuration d'un client MCP :
 
 ```json
-{ "mcpServers": { "legiclone": { "type": "http", "url": "http://127.0.0.1:8000/mcp" } } }
+{ "mcpServers": { "lexpresso": { "type": "http", "url": "http://127.0.0.1:8000/mcp" } } }
 ```
 
 Les outils, tous en lecture seule, reprennent l'API REST :
