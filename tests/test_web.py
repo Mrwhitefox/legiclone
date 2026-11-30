@@ -242,7 +242,7 @@ def test_footer_links(client):
 def test_help_mcp(client):
     html = page(client, "/aide/mcp")
     assert 'class="help"' in html and "http://testserver/mcp" in html
-    assert "claude mcp add --transport http legiclone http://testserver/mcp" in html
+    assert "claude mcp add --transport http lexpresso http://testserver/mcp" in html
     assert '"mcpServers"' in html.replace("&#34;", '"') and "Streamable HTTP" in html
     for tool in ("corpus_info", "get_article_at", "search_articles"):
         assert f"<code>{tool}</code>" in html

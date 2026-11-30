@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Utiliser LegiClone avec une IA (MCP){% endblock %}
+{% block title %}Utiliser Lexpresso avec une IA (MCP){% endblock %}
 {% block main %}
 <div class="help">
 <nav class="crumbs"><a href="/">Accueil</a> › Aide</nav>
-<h1>Utiliser LegiClone avec une IA (MCP)</h1>
-<p>LegiClone sert un <strong>serveur MCP</strong> (<em>Model Context Protocol</em>) : un assistant d'IA compatible
+<h1>Utiliser Lexpresso avec une IA (MCP)</h1>
+<p>Lexpresso sert un <strong>serveur MCP</strong> (<em>Model Context Protocol</em>) : un assistant d'IA compatible
 (Claude Code, Claude Desktop, autres clients MCP) peut y lire les codes, les textes, le Journal officiel et les décisions
 de ce miroir, sans accès à Internet, et citer ses sources.</p>
 
@@ -17,10 +17,10 @@ de ce miroir, sans accès à Internet, et citer ses sources.</p>
 
 <h2>Configurer un client</h2>
 <h3>Claude Code</h3>
-<pre><code>claude mcp add --transport http legiclone {{ mcp_url }}</code></pre>
+<pre><code>claude mcp add --transport http lexpresso {{ mcp_url }}</code></pre>
 <h3>Claude Desktop et clients configurés en JSON</h3>
 <p>Dans le fichier de configuration du client (clé <code>mcpServers</code>) :</p>
-<pre><code>{ "mcpServers": { "legiclone": { "type": "http", "url": "{{ mcp_url }}" } } }</code></pre>
+<pre><code>{ "mcpServers": { "lexpresso": { "type": "http", "url": "{{ mcp_url }}" } } }</code></pre>
 <h3>Autres clients</h3>
 <p>Tout client MCP qui gère le transport <em>Streamable HTTP</em> : indiquer l'adresse ci-dessus, sans authentification.
 Les messages JSON-RPC sont envoyés par <code>POST</code> sur cette adresse (en-tête <code>Accept: application/json, text/event-stream</code>).</p>

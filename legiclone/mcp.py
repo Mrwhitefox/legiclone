@@ -21,7 +21,7 @@ from legiclone.store.decisions import NATURE_HELP
 from legiclone.store.legi import MAX_LIMIT, SearchUnavailable
 
 INSTRUCTIONS = """\
-LegiClone : miroir hors ligne des fonds open data de la DILA (Légifrance). Lecture seule.
+Lexpresso : miroir hors ligne des fonds open data de la DILA (Légifrance). Lecture seule.
 Fonds chargés : {fonds}. Chaque fonds a sa propre date de corpus (`corpus_info`).
 Chaque résultat indique le fonds, la source et la date du corpus de ce fonds : cite-les avec l'identifiant DILA.
 `get_document` donne le résumé de n'importe quel document d'un fonds par son identifiant."""
@@ -128,7 +128,7 @@ def create_mcp(library):
         instructions += "\n\n" + JORF_INSTRUCTIONS
     if decision_fonds := [s.corpus.fonds for s in library.stores() if s.kind == "decisions"]:
         instructions += "\n\n" + DECISIONS_INSTRUCTIONS.format(fonds=", ".join(decision_fonds))
-    mcp = _Server([c.source for c in corpora], name="LegiClone", version="0.0.0", instructions=instructions)
+    mcp = _Server([c.source for c in corpora], name="Lexpresso", version="0.0.0", instructions=instructions)
     tool = mcp.tool
 
     @tool(annotations=READ_ONLY)
