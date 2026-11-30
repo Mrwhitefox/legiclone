@@ -133,6 +133,44 @@ docker compose up -d app
 - `docker compose ps` affiche l'état de santé (*healthcheck* sur `/api/corpus`).
 - Chaque réponse indique la source DILA et la date du corpus.
 
+### Derrière un reverse proxy
+
+LegiClone n'a pas d'adresse à configurer : les URL affichées (par exemple l'adresse du serveur MCP dans l'aide)
+sont construites à partir de la requête reçue. Le proxy doit seulement transmettre le domaine et le schéma d'origine.
+
+1. **Domaine** : le proxy transmet l'en-tête `Host` d'origine. Caddy et Traefik le font par défaut, mais pas nginx.
+   Sans cet en-tête, l'aide affiche le nom interne du service (`http://127.0.0.1:8000/mcp`).
+2. **Schéma** : le proxy envoie `X-Forwarded-Proto`. LegiClone ne le prend en compte que si le proxy fait partie des
+   adresses de confiance de la variable `FORWARDED_ALLOW_IPS` (par défaut, uniquement `127.0.0.1`).
+   Or, avec Docker, les requêtes arrivent dans le conteneur depuis la passerelle du réseau Docker, et non depuis `127.0.0.1`.
+   Sans cette variable, l'aide affiche `http://` au lieu de `https://`.
+
+Exemple nginx :
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+```
+
+Puis, à côté de `compose.yaml`, un fichier `compose.override.yaml` (lu automatiquement par `docker compose`) :
+
+```yaml
+services:
+  app:
+    environment:
+      FORWARDED_ALLOW_IPS: "*"
+```
+
+`"*"` ne convient que si le port n'est publié que sur `127.0.0.1` (valeur par défaut de `LEGICLONE_PORT`) :
+seul un proxy installé sur l'hôte peut alors joindre le service. Si le proxy est lui-même un conteneur, ou si le port est
+publié sur une autre adresse, indique plutôt l'IP ou le sous-réseau du proxy (par exemple `172.18.0.0/16`).
+
+Pour vérifier : la page d'aide MCP doit afficher `https://<ton-domaine>/mcp`.
+
 ## Vérifier la procédure
 
 `scripts/airgap-test.sh` enchaîne toute la procédure **sans réseau** sur les fixtures de test :
