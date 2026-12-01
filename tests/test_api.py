@@ -115,6 +115,35 @@ def test_search_texts(client):
     assert get(client, "/api/legi/search/texts", q="civil", nature="LOI") == []
 
 
+def test_search_filters(client):
+    url = "/api/legi/search/articles"
+    assert {h["state"] for h in get(client, url, q="loi", limit=100)} == {"VIGUEUR"}  # default: in force
+    assert {h["state"] for h in get(client, url, q="loi", validity="all", limit=100)} == {"ABROGE", "MODIFIE", "VIGUEUR"}
+    assert {h["state"] for h in get(client, url, q="loi", state="ABROGE", limit=100)} == {"ABROGE"}  # `state`: as before
+    assert {h["state"] for h in get(client, url, q="loi", date="2000-01-01")} == {"MODIFIE"}  # `date`: as before
+    repealed = get(client, url, q="loi", validity="repealed")
+    assert [h["id"] for h in repealed] == ["LEGIARTI000006272797", "LEGIARTI000006645952"]
+    assert {h["state"] for h in repealed} == {"ABROGE"} and all(h["valid_until"] for h in repealed)
+    assert get(client, url, q="responsabilite", validity="all", nature="LOI") == []
+    got = get(client, url, q="responsabilite", validity="all", date_from="1990-01-01", date_to="2016-10-01",
+              sort="date_desc")
+    assert [h["valid_from"] for h in got] == ["2016-10-01", "2009-03-01", "1995-08-05"]
+    texts = "/api/legi/search/texts"
+    assert [h["state"] for h in get(client, texts, q="loi")] == ["VIGUEUR"]
+    assert [h["id"] for h in get(client, texts, q="loi", validity="repealed")] == [
+        "LEGITEXT000006068346", "LEGITEXT000005621204"]
+    assert [h["id"] for h in get(client, texts, q="loi", validity="all", date_from="1990-01-01",
+                                 date_to="2000-01-01")] == ["LEGITEXT000005621204"]
+    assert get(client, texts, q="loi", validity="all", sort="date_desc", limit=1)[0]["id"] == "LEGITEXT000047817427"
+
+
+@pytest.mark.parametrize("params", [{"validity": "vigueur"}, {"sort": "nature"}, {"date_from": "hier"},
+                                    {"date_to": "2026-02-31"}, {"date_from": "2026-1-1"}])
+def test_search_bad_filters(client, params):
+    for url in ("/api/legi/search/articles", "/api/legi/search/texts"):
+        assert get(client, url, 422, q="loi", **params)  # message of the error: 422 handlers
+
+
 @pytest.mark.parametrize("params", [{"q": ""}, {"q": '  "" '}, {"q": "civil", "limit": 0},
                                     {"q": "civil", "limit": 101}, {"q": "civil", "offset": -1}, {}])
 def test_search_bad_params(client, params):

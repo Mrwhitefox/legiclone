@@ -120,6 +120,26 @@ def test_search_count_document_count(store):
     assert store.document_count() == 44 and store.document_label == "décisions"
 
 
+def test_search_filters_and_sort(store):
+    everything = store.search("cassation", limit=100)
+    dated = [h.date for h in store.search("cassation", sort="date_asc", limit=100)]
+    assert dated == sorted(dated) and len(dated) == len(everything)
+    assert [h.date for h in store.search("cassation", sort="date_desc", limit=100)] == dated[::-1]
+    period = store.search("cassation", date_from="2008-01-01", date_to="2009-12-31", limit=100)
+    assert period and all("2008-01-01" <= h.date <= "2009-12-31" for h in period)
+    assert store.search_count("cassation", date_from="2008-01-01", date_to="2009-12-31") == len(period)
+    facets = store.facets()
+    assert facets["court"] == ["Cour de cassation", "Tribunal des conflits"] and "CHAMBRE_MIXTE" in facets["formation"]
+    by_court = {c: store.search_count("cassation", court=c) for c in facets["court"]}
+    assert all(by_court.values()) and sum(by_court.values()) == len(everything)
+    mixte = store.search("cassation", formation="CHAMBRE_MIXTE", limit=100)
+    assert 0 < len(mixte) < len(everything) and MIXTE_2009 in [h.id for h in mixte]
+    assert store.search_count("cassation", formation="CHAMBRE_MIXTE", court="Tribunal des conflits") == 0
+    for bad in ({"sort": "x"}, {"date_from": "2008-1-1"}, {"date_to": "demain"}):
+        with pytest.raises(ValueError):
+            store.search("cassation", **bad)
+
+
 def test_search_unavailable(cass_import):
     from legiclone.store.legi import SearchUnavailable
 
@@ -182,6 +202,24 @@ def call(make_full_app, tool, error=False, **args):
     return body["data"]
 
 
+def test_api_mcp_search_filters(client, make_full_app):
+    url = "/api/cass/search"
+    asc = get(client, url, q="cassation", sort="date_asc", limit=100)
+    assert [h["date"] for h in asc] == sorted(h["date"] for h in asc)
+    desc = get(client, url, q="cassation", sort="date_desc", limit=100)
+    assert [h["date"] for h in desc] == [h["date"] for h in asc][::-1]
+    mixte = get(client, url, q="cassation", formation="CHAMBRE_MIXTE", court="Cour de cassation")
+    assert MIXTE_2009 in [h["id"] for h in mixte] and 0 < len(mixte) < len(asc)
+    assert all("2008-01-01" <= h["date"] <= "2009-12-31" for h in get(
+        client, url, q="cassation", date_from="2008-01-01", date_to="2009-12-31"))
+    assert get(client, url, 422, q="cassation", sort="x") and get(client, url, 422, q="cassation", date_from="hier")
+    hits = call(make_full_app, "search_decisions", fonds="cass", query="cassation", formation="CHAMBRE_MIXTE",
+                sort="date_desc", date_to="2009-12-31")
+    assert hits and {h["id"] for h in hits} <= {h["id"] for h in mixte} and all(h["date"] <= "2009-12-31" for h in hits)
+    assert "Paramètre invalide (sort" in call(make_full_app, "search_decisions", error=True, fonds="cass",
+                                              query="cassation", sort="x")
+
+
 def test_mcp_instructions(make_full_app):
     async def instructions(client):
         return client.instructions
@@ -234,6 +272,17 @@ def test_web_decisions_list_and_number(client):
     assert client.get("/cass", follow_redirects=False).headers["location"] == "/cass/decisions"
 
 
+def test_web_search_filters(client):
+    html = page(client, "/recherche", q="cassation", type="cass")
+    assert 'name="juridiction"' in html and 'name="formation"' in html and 'name="vigueur"' not in html
+    html = page(client, "/recherche", q="cassation", type="cass", formation="CHAMBRE_MIXTE", tri="ancien",
+                du="2008-01-01", au="2009-12-31")
+    assert MIXTE_2009 in html and "formation : " in html and "du 01/01/2008 au 31/12/2009" in html
+    assert '<option value="CHAMBRE_MIXTE" selected>' in html
+    assert "JURITEXT000055143288" not in page(client, "/recherche", q="cassation", type="cass", juridiction="Tribunal des conflits")
+    assert "invalide" in page(client, "/recherche", q="cassation", type="cass", du="hier")
+
+
 def test_web_search_and_home(client):
     html = page(client, "/recherche", q="engagement maritime", type="cass")
     assert "/cass/decisions/JURITEXT000019425557" in html and "<mark>" in html
@@ -247,3 +296,10 @@ def test_web_constit_unchanged(client):
 
     html = client.get(f"/constit/decisions/{DC_71_44}").text
     assert "<h1>Décision n° 71-44 DC du 16/07/1971</h1>" in html
+
+
+def test_api_mcp_filter_values(client, make_full_app):
+    values = get(client, "/api/cass/filters")
+    assert values["courts"] == ["Cour de cassation", "Tribunal des conflits"] and "CHAMBRE_MIXTE" in values["formations"]
+    assert "ARRET" in values["natures"]
+    assert call(make_full_app, "list_decision_filters", fonds="cass") == values

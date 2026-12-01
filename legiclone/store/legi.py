@@ -13,9 +13,11 @@ from legiclone.importers.legi import FTS_SCHEMA_VERSION, LEGI_INDEXES, LegiImpor
 from legiclone.models import (
     Article, ArticleHit, ArticleVersion, Document, Link, Section, SectionRef, Text, TextHit, TocEntry, TocNode,
 )
+from legiclone.store.search import ENDED_STATES, VALIDITIES, apply, between, equal, order_by
 from legiclone.text import html_to_text
 
 SENTINEL = "2999-01-01"
+_VERSION_DATE = f"NULLIF(date_debut, '{SENTINEL}')"  # date a version came into force, in searches
 MAX_LIMIT = 100
 SEARCH_COUNT_CAP = 1000  # counts of search results stop beyond this (ADR 0010)
 
@@ -55,6 +57,7 @@ class LegiStore:
         self._fts = None
         self._fts_error = "Index plein texte absent."
         self._document_count = None
+        self._natures = None
         if fts_path is not None:
             try:
                 fts = _connect_ro(fts_path)
@@ -293,36 +296,54 @@ class LegiStore:
 
     # Full-text search
 
-    def search_articles(self, query, cid=None, state=None, at=None, limit=20, offset=0):
-        """Article versions matching all terms of `query`, best first.
+    def search_articles(self, query, cid=None, state=None, at=None, limit=20, offset=0, *, nature=None,
+                        validity=None, date_from=None, date_to=None, sort=None):
+        """Article versions matching all terms of `query`, best first (or by date, `sort`).
 
-        Filters: text `cid`, DILA `state`, and `at` (versions in force at that date).
+        Filters: text `cid`, DILA `state`, `nature` of the text, `validity` at date `at` (`_validity_filter`),
+        and `date_from`/`date_to` on the date the version came into force (ADR 0012).
         """
         sql = ("SELECT id, cid, num, etat, date_debut, date_fin,"
                " snippet(articles_fts, 0, '**', '**', '…', 24) FROM articles_fts WHERE articles_fts MATCH ?")
-        rows = self._search(sql, query, {"cid": cid, "etat": state}, at, limit, offset)
+        rows = self._search(sql, query, self._article_filters(cid, state, at, nature, validity, date_from, date_to),
+                            order_by(sort, _VERSION_DATE), limit, offset)
         titles = self._text_titles({r[1] for r in rows})
         return [ArticleHit(id_, cid_, num, titles.get(cid_), *self._validity(etat, debut, fin), excerpt)
                 for id_, cid_, num, etat, debut, fin, excerpt in rows]
 
-    def search_texts(self, query, nature=None, state=None, at=None, limit=20, offset=0):
-        """Text versions whose title matches all terms of `query`, best first."""
+    def search_texts(self, query, nature=None, state=None, at=None, limit=20, offset=0, *, validity=None,
+                     date_from=None, date_to=None, sort=None):
+        """Text versions whose title matches all terms of `query`, best first (or by date of the text, `sort`).
+
+        Filters: `nature`, DILA `state`, `validity` at date `at`, `date_from`/`date_to` on the date of the text.
+        """
         sql = "SELECT id, cid, nature, titre, etat, date_debut, date_fin FROM textes_fts WHERE textes_fts MATCH ?"
-        rows = self._search(sql, query, {"nature": nature, "etat": state}, at, limit, offset)
+        rows = self._search(sql, query, self._text_filters(nature, state, at, validity, date_from, date_to),
+                            order_by(sort, "date_texte"), limit, offset)
         return [TextHit(id_, cid_, nature_, title, *self._validity(etat, debut, fin))
                 for id_, cid_, nature_, title, etat, debut, fin in rows]
 
-    def search_articles_count(self, query, cid=None, state=None, at=None, cap=SEARCH_COUNT_CAP):
+    def search_articles_count(self, query, cid=None, state=None, at=None, cap=SEARCH_COUNT_CAP, *, nature=None,
+                              validity=None, date_from=None, date_to=None):
         """Number of article versions `search_articles` would find, at most `cap + 1` (beyond: "cap+")."""
         sql, args = self._match("SELECT 1 FROM articles_fts WHERE articles_fts MATCH ?", query,
-                                {"cid": cid, "etat": state}, at)
+                                self._article_filters(cid, state, at, nature, validity, date_from, date_to))
         return count_capped(self._fts, sql, args, cap)
 
-    def search_texts_count(self, query, nature=None, state=None, at=None, cap=SEARCH_COUNT_CAP):
+    def search_texts_count(self, query, nature=None, state=None, at=None, cap=SEARCH_COUNT_CAP, *, validity=None,
+                           date_from=None, date_to=None):
         """Number of text versions `search_texts` would find, at most `cap + 1` (beyond: "cap+")."""
         sql, args = self._match("SELECT 1 FROM textes_fts WHERE textes_fts MATCH ?", query,
-                                {"nature": nature, "etat": state}, at)
+                                self._text_filters(nature, state, at, validity, date_from, date_to))
         return count_capped(self._fts, sql, args, cap)
+
+    def natures(self):
+        """(nature, number of texts), most frequent first; computed once."""
+        if self._natures is None:
+            self._natures = self._db.execute(
+                "SELECT nature, count(DISTINCT cid) FROM textes_versions WHERE nature IS NOT NULL AND nature != ''"
+                " GROUP BY nature ORDER BY count(DISTINCT cid) DESC, nature").fetchall()
+        return self._natures
 
     # Summary of the corpus
 
@@ -336,24 +357,42 @@ class LegiStore:
 
     # Internals
 
-    def _match(self, sql, query, filters, at):
-        """`sql` (ending with `MATCH ?`) and its arguments, with the filters of a search."""
+    def _article_filters(self, cid, state, at, nature, validity, date_from, date_to):
+        return [*equal("cid", cid), *equal("etat", state), *equal("nature", nature),
+                *self._validity_filter(validity, at), *between(_VERSION_DATE, date_from, date_to)]
+
+    def _text_filters(self, nature, state, at, validity, date_from, date_to):
+        return [*equal("nature", nature), *equal("etat", state), *self._validity_filter(validity, at),
+                *between("date_texte", date_from, date_to)]
+
+    @staticmethod
+    def _validity_filter(validity, at):
+        """Conditions on the validity of the versions found, at date `at` (default: today), ADR 0012.
+
+        `in_force`: versions in force at `at`; `repealed`: versions that ended for good before `at` (the text or
+        article is no longer in force, see `ENDED_STATES`); `all`: every version. None: `in_force` if `at` is given,
+        else `all` (behaviour before the filter existed).
+        """
+        if validity is None:
+            validity = "all" if at is None else "in_force"
+        if validity not in VALIDITIES:
+            raise ValueError(f"Vigueur inconnue : {validity!r} (valeurs : {', '.join(VALIDITIES)}).")
+        if validity == "all":
+            return []
+        at = _iso(at)
+        if validity == "in_force":
+            return [("date_debut <= ? AND date_fin > ?", [at, at])]
+        return [(f"date_fin <= ? AND etat IN ({', '.join('?' * len(ENDED_STATES))})", [at, *ENDED_STATES])]
+
+    def _match(self, sql, query, conditions):
+        """`sql` (ending with `MATCH ?`) and its arguments, with the `conditions` of a search."""
         if self._fts is None:
             raise SearchUnavailable(self._fts_error)
-        args = [fts_query(query)]
-        for column, value in filters.items():
-            if value is not None:
-                sql += f" AND {column} = ?"
-                args.append(value)
-        if at is not None:
-            at = _iso(at)
-            sql += " AND date_debut <= ? AND date_fin > ?"
-            args += [at, at]
-        return sql, args
+        return apply(sql, [fts_query(query)], conditions)
 
-    def _search(self, sql, query, filters, at, limit, offset):
-        sql, args = self._match(sql, query, filters, at)
-        sql += " ORDER BY rank LIMIT ? OFFSET ?"
+    def _search(self, sql, query, conditions, order, limit, offset):
+        sql, args = self._match(sql, query, conditions)
+        sql += order + " LIMIT ? OFFSET ?"
         args += [max(1, min(int(limit), MAX_LIMIT)), max(0, int(offset))]
         return self._fts.execute(sql, args).fetchall()
 

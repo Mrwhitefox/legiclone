@@ -12,6 +12,7 @@ from legiclone.models import (
 )
 from legiclone.store.decisions import BaseStore, page
 from legiclone.store.legi import SEARCH_COUNT_CAP, count_capped
+from legiclone.store.search import between, equal, order_by
 from legiclone.text import html_to_text
 
 _TEXT_COLS = ("id, nature, num, nor, titre, titre_full, date_texte, date_publi, autorite, ministere, id_eli,"
@@ -243,10 +244,14 @@ class JorfStore(BaseStore):
 
     # Full-text search
 
-    def search_texts(self, query, nature=None, limit=20, offset=0):
-        """Texts whose title or notice matches all terms of `query`, best first."""
+    def search_texts(self, query, nature=None, limit=20, offset=0, *, date_from=None, date_to=None, sort=None):
+        """Texts whose title or notice matches all terms of `query`, best first (or by publication date, `sort`).
+
+        Filters: `nature`, `date_from`/`date_to` on the publication date (ADR 0012).
+        """
         rows = self._search("SELECT id, snippet(textes_fts, -1, '**', '**', '…', 24) FROM textes_fts"
-                            " WHERE textes_fts MATCH ?", query, {"nature": nature}, limit, offset)
+                            " WHERE textes_fts MATCH ?", query, _filters(None, nature, date_from, date_to),
+                            sort, limit, offset)
         heads = {}
         ids = [r[0] for r in rows]
         if ids:
@@ -254,32 +259,37 @@ class JorfStore(BaseStore):
                 f"SELECT {_HIT_COLS} FROM textes WHERE id IN ({','.join('?' * len(ids))})", ids)}
         return [PublishedTextHit(*heads[id_], excerpt) for id_, excerpt in rows if id_ in heads]
 
-    def search_articles(self, query, cid=None, nature=None, limit=20, offset=0):
-        """Articles matching all terms of `query`, best first. Filters: text `cid`, nature of the text."""
+    def search_articles(self, query, cid=None, nature=None, limit=20, offset=0, *, date_from=None, date_to=None,
+                        sort=None):
+        """Articles matching all terms of `query`, best first (or by publication date, `sort`).
+
+        Filters: text `cid`, nature of the text, `date_from`/`date_to` on the publication date.
+        """
         rows = self._search("SELECT id, cid, num, date_publi, snippet(articles_fts, 1, '**', '**', '…', 24)"
                             " FROM articles_fts WHERE articles_fts MATCH ?",
-                            query, {"cid": cid, "nature": nature}, limit, offset)
+                            query, _filters(cid, nature, date_from, date_to), sort, limit, offset)
         texts = self._text_heads({r[1] for r in rows})
         return [PublishedArticleHit(id_, cid_, num, texts.get(cid_, (None,))[0], date, excerpt)
                 for id_, cid_, num, date, excerpt in rows]
 
-    def search_texts_count(self, query, nature=None, cap=SEARCH_COUNT_CAP):
+    def search_texts_count(self, query, nature=None, cap=SEARCH_COUNT_CAP, *, date_from=None, date_to=None):
         """Number of texts `search_texts` would find, at most `cap + 1` (beyond: "cap+")."""
         sql, args = self._match("SELECT 1 FROM textes_fts WHERE textes_fts MATCH ?", query,
-                                {"nature": nature or None})
+                                _filters(None, nature, date_from, date_to))
         return count_capped(self._fts, sql, args, cap)
 
-    def search_articles_count(self, query, cid=None, nature=None, cap=SEARCH_COUNT_CAP):
+    def search_articles_count(self, query, cid=None, nature=None, cap=SEARCH_COUNT_CAP, *, date_from=None,
+                              date_to=None):
         """Number of articles `search_articles` would find, at most `cap + 1` (beyond: "cap+")."""
         sql, args = self._match("SELECT 1 FROM articles_fts WHERE articles_fts MATCH ?", query,
-                                {"cid": cid or None, "nature": nature or None})
+                                _filters(cid, nature, date_from, date_to))
         return count_capped(self._fts, sql, args, cap)
 
     # Internals
 
-    def _search(self, sql, query, filters, limit, offset):
-        sql, args = self._match(sql, query, {column: value or None for column, value in filters.items()})
-        sql += " ORDER BY rank LIMIT ? OFFSET ?"
+    def _search(self, sql, query, conditions, sort, limit, offset):
+        sql, args = self._match(sql, query, conditions)
+        sql += order_by(sort, "date_publi") + " LIMIT ? OFFSET ?"
         return self._fts.execute(sql, (*args, *page(limit, offset))).fetchall()
 
     def _text_heads(self, cids):
@@ -313,3 +323,8 @@ def tree_article_ids(nodes):
 
 def _strip(value):
     return value.strip() or None if value else None
+
+
+def _filters(cid, nature, date_from, date_to):
+    """Conditions of a JORF search: text `cid`, `nature`, publication date between `date_from` and `date_to`."""
+    return [*equal("cid", cid), *equal("nature", nature), *between("date_publi", date_from, date_to)]

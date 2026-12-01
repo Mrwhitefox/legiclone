@@ -132,6 +132,27 @@ def test_search(call):
     assert "Recherche vide" in call("search_texts", error=True, query='  "" ')
 
 
+def test_search_filters(call):
+    assert {h["state"] for h in call("search_articles", query="loi", limit=100)} == {"VIGUEUR"}  # default: in force
+    assert {h["state"] for h in call("search_articles", query="loi", validity="all", limit=100)} == {
+        "ABROGE", "MODIFIE", "VIGUEUR"}
+    assert {h["state"] for h in call("search_articles", query="loi", date="2000-01-01")} == {"MODIFIE"}
+    repealed = call("search_articles", query="loi", validity="repealed")
+    assert [h["id"] for h in repealed] == ["LEGIARTI000006272797", "LEGIARTI000006645952"]
+    assert call("search_articles", query="responsabilite", validity="all", nature="LOI") == []
+    got = call("search_articles", query="responsabilite", validity="all", date_from="1990-01-01",
+               date_to="2016-10-01", sort="date_asc")
+    assert [h["valid_from"] for h in got] == ["1995-08-05", "2009-03-01", "2016-10-01"]
+    assert [h["state"] for h in call("search_texts", query="loi")] == ["VIGUEUR"]
+    assert [h["id"] for h in call("search_texts", query="loi", validity="repealed")] == [
+        "LEGITEXT000006068346", "LEGITEXT000005621204"]
+    assert call("search_texts", query="loi", validity="all", sort="date_desc", limit=1)[0]["id"] == (
+        "LEGITEXT000047817427")
+    assert "Paramètre invalide (validity" in call("search_texts", error=True, query="loi", validity="vigueur")
+    assert "Paramètre invalide (sort" in call("search_texts", error=True, query="loi", sort="nature")
+    assert "Date de début invalide" in call("search_articles", error=True, query="loi", date_from="2026-02-31")
+
+
 def test_search_unavailable(make_app):
     r = session(lambda: make_app(fts=False), lambda c: c.call_tool("search_articles", {"query": "dommage"}))
     assert r.is_error and "absent" in r.content[0].text

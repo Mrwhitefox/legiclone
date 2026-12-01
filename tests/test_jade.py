@@ -104,6 +104,26 @@ def test_search(store):
     assert store.search("permis de construire", "TC") == []
 
 
+def test_search_filters_and_sort(store):
+    everything = store.search("permis de construire", limit=100)
+    facets = store.facets()
+    assert "Conseil d'État" in facets["court"] and "Juge unique" in facets["formation"]
+    by_court = {c: store.search_count("permis de construire", court=c) for c in facets["court"]}
+    assert sum(by_court.values()) == len(everything) and by_court["Cour administrative d'appel de Bordeaux"] == 2
+    assert {h.nature for h in store.search("permis de construire", court="Cour administrative d'appel de Bordeaux",
+                                           limit=100)} == {"CAA"}
+    assert store.search_count("permis de construire", formation="Juge unique") < len(everything)
+    asc = store.search("permis de construire", sort="date_asc", limit=100)
+    dates = [h.date for h in asc if h.date]
+    assert dates == sorted(dates) and len(asc) == len(everything)
+    assert [h.id for h in asc if h.date is None] == [h.id for h in asc[len(dates):]]  # unknown dates last
+    assert [h.date for h in store.search("permis de construire", sort="date_desc", limit=100) if h.date] == dates[::-1]
+    year = dates[-1][:4]  # the most recent year with a hit
+    period = store.search("permis de construire", date_from=f"{year}-01-01", date_to=f"{year}-12-31", limit=100)
+    assert period and all(h.date.startswith(year) for h in period) and len(period) < len(everything)
+    assert store.search_count("permis de construire", date_from=f"{year}-01-01", date_to=f"{year}-12-31") == len(period)
+
+
 def test_search_count_document_count(store):
     assert store.search_count("permis de construire", "caa") == len(
         store.search("permis de construire", "CAA", limit=100)) == 8  # degree, case ignored

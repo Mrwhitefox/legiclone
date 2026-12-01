@@ -20,6 +20,12 @@
   {{ date_field(at) }} <button>Afficher</button>
 </form>
 
+<form class="inline" action="/recherche" method="get" role="search">
+  <input type="hidden" name="type" value="articles"><input type="hidden" name="code" value="{{ text.cid }}">
+  {% if at %}<input type="hidden" name="date" value="{{ at }}">{% endif %}
+  <label>Rechercher dans ce texte <input type="search" name="q" required></label> <button>Rechercher</button>
+</form>
+
 {% if section %}
 <nav class="crumbs" aria-label="Position dans le sommaire">
   <a href="{{ base }}/textes/{{ text.cid|path }}{{ qs(date=at) }}">Sommaire</a>

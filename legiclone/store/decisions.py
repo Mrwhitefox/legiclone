@@ -6,7 +6,11 @@ A subclass sets `read_corpus`, `indexes`, `fts_schema_version` and `import_error
 
 import sqlite3
 
+from legiclone.models import DecisionFilters
 from legiclone.store.legi import MAX_LIMIT, SEARCH_COUNT_CAP, SearchUnavailable, count_capped, fts_query
+from legiclone.store.search import apply, between, equal, order_by
+
+_DECISION_DATE = "NULLIF(date_dec, '2999-01-01')"  # date of a decision, in searches (unknown: NULL)
 
 NATURE_HELP = ("Nature DILA : DC, QPC, AN… (CONSTIT) ; ARRET, AVIS, ORDONNANCE… (CASS) ;"
                " degré CE, CAA, TA, TC (JADE).")
@@ -70,16 +74,11 @@ class BaseStore:
             self._document_count = self._db.execute(f"SELECT count(*) FROM {self.document_table}").fetchone()[0]
         return self._document_count
 
-    def _match(self, sql, query, filters):
-        """`sql` (ending with `MATCH ?`) and its arguments, with the filters `{column: value}` not None."""
+    def _match(self, sql, query, conditions):
+        """`sql` (ending with `MATCH ?`) and its arguments, with the `conditions` of a search (`store.search`)."""
         if self._fts is None:
             raise SearchUnavailable(self._fts_error)
-        args = [fts_query(query)]
-        for column, value in filters.items():
-            if value is not None:
-                sql += f" AND {column} = ?"
-                args.append(value)
-        return sql, args
+        return apply(sql, [fts_query(query)], conditions)
 
     def close(self):
         self._db.close()
@@ -109,15 +108,53 @@ class DecisionStore(BaseStore):
         """`nature` as stored in `nature_column`."""
         return nature
 
-    def _match_decisions(self, select, query, nature):
-        """`SELECT <select> FROM decisions_fts WHERE … MATCH ?` with the `nature` filter, and its arguments."""
-        return self._match(f"SELECT {select} FROM decisions_fts WHERE decisions_fts MATCH ?", query,
-                           {self.nature_column: None if nature is None else self._nature_value(nature)})
+    court_column = "juridiction"  # column of `decisions_fts` filtered by `court` (None: no such filter)
+    formation_column = "formation"  # column of `decisions_fts` filtered by `formation` (None: no such filter)
 
-    def search_count(self, query, nature=None, cap=SEARCH_COUNT_CAP):
+    def _match_decisions(self, select, query, nature, date_from=None, date_to=None, court=None, formation=None):
+        """`SELECT <select> FROM decisions_fts WHERE … MATCH ?` with the filters of a search, and its arguments.
+
+        `date_from`/`date_to`: date of the decision ; `court`, `formation`: as `facets` lists them (ADR 0012).
+        """
+        for name, value, column in (("juridiction", court, self.court_column),
+                                    ("formation", formation, self.formation_column)):
+            if value and column is None:
+                raise ValueError(f"Filtre « {name} » sans objet pour le fonds {self.corpus.fonds}.")
+        conditions = [*equal(self.nature_column, None if nature is None else self._nature_value(nature)),
+                      *between(_DECISION_DATE, date_from, date_to)]
+        if self.court_column:
+            conditions += equal(self.court_column, court)
+        if self.formation_column:
+            conditions += equal(self.formation_column, formation)
+        return self._match(f"SELECT {select} FROM decisions_fts WHERE decisions_fts MATCH ?", query, conditions)
+
+    def _search_decisions(self, select, query, nature, limit, offset, sort=None, **filters):
+        """Rows of `select` for the decisions matching `query` and the filters, by relevance or date (`sort`)."""
+        sql, args = self._match_decisions(select, query, nature, **filters)
+        sql += order_by(sort, _DECISION_DATE) + " LIMIT ? OFFSET ?"
+        return self._fts.execute(sql, [*args, *page(limit, offset)]).fetchall()
+
+    def search_count(self, query, nature=None, cap=SEARCH_COUNT_CAP, *, date_from=None, date_to=None, court=None,
+                     formation=None):
         """Number of decisions `search` would find, at most `cap + 1` (beyond: "cap+")."""
-        return count_capped(self._fts, *self._match_decisions("1", query, nature), cap)
+        return count_capped(self._fts, *self._match_decisions("1", query, nature, date_from, date_to, court,
+                                                               formation), cap)
 
+    def filter_values(self):
+        """`DecisionFilters`: the values of the `nature`, `court` and `formation` filters of `search`."""
+        facets = self.facets()
+        return DecisionFilters(tuple(n for n, _ in self.natures() if n), tuple(facets["court"]),
+                               tuple(facets["formation"]))
+
+    def facets(self):
+        """{"court": [...], "formation": [...]}: values of the court and formation filters, sorted; computed once."""
+        if getattr(self, "_facets", None) is None:
+            self._facets = {}
+            for key, column in (("court", self.court_column), ("formation", self.formation_column)):
+                self._facets[key] = [] if column is None else [r[0] for r in self._db.execute(
+                    f"SELECT DISTINCT {column} FROM decisions WHERE {column} IS NOT NULL AND {column} != ''"
+                    f" ORDER BY {column}")]
+        return self._facets
 
 def page(limit, offset):
     """(limit, offset) clamped to what a request may ask."""

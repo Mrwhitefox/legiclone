@@ -4,7 +4,7 @@
 {% block title %}Recherche{% if q %} : {{ q }}{% endif %}{% endblock %}
 {% block main %}
 <h1 class="visually-hidden">Recherche</h1>
-{{ search_bar(q, type, at, dates=show_dates, open=source and source.dated) }}
+{{ search_bar(q, type, filters, fields, choices) }}
 
 {% macro tab_badge(s) -%}
 {% if s.unavailable %} <span class="badge badge-warn" title="Index plein texte absent ou périmé">indisponible</span>
@@ -13,9 +13,9 @@
 
 {% if q.strip() and not error %}
 <nav class="tabs" aria-label="Où chercher">
-  <a href="/recherche{{ qs(q=q, date=at) }}"{% if type == 'tout' %} aria-current="page"{% endif %}>Tout</a>
+  <a href="/recherche{{ qs(q=q, **filters.common_params()) }}"{% if type == 'tout' %} aria-current="page"{% endif %}>Tout</a>
   {% for s in sources %}
-  <a href="/recherche{{ qs(q=q, type=s.type, date=at) }}" title="{{ s.title }}"
+  <a href="/recherche{{ qs(q=q, type=s.type, **filters.common_params()) }}" title="{{ s.title }}"
      {%- if s.type == type %} aria-current="page"{% endif %}{% if s.count == 0 or s.unavailable %} class="empty"{% endif %}>{{ s.label }}{{ tab_badge(s) }}</a>
   {% endfor %}
 </nav>
@@ -24,6 +24,7 @@
 {% if error %}<p class="warning">{{ error }}</p>
 {% elif not q.strip() %}<p>Saisir des mots à rechercher dans tous les fonds chargés.</p>
 {% elif type == 'tout' %}
+{% if summary %}<p class="meta">Filtres : {{ summary|join(', ') }} (appliqués aux fonds concernés).</p>{% endif %}
 <div class="synthesis">
 {% for s in sources if s.count or s.unavailable %}
 <section>
@@ -32,7 +33,7 @@
   {% if s.unavailable %}<p class="warning">Recherche plein texte {{ s.store.corpus.fonds }} indisponible : index absent ou périmé.</p>
   {% else %}
   <ol class="hits">{% for h in s.hits %}<li>{{ search_hit(h, s, at) }}</li>{% endfor %}</ol>
-  <a href="/recherche{{ qs(q=q, type=s.type, date=at) }}">Voir {% if s.count == 1 %}le résultat{% else %}les {{ s.count|count }} résultats{% endif %} →</a>
+  <a href="/recherche{{ qs(q=q, type=s.type, **filters.common_params()) }}">Voir {% if s.count == 1 %}le résultat{% else %}les {{ s.count|count }} résultats{% endif %} →</a>
   {% endif %}
 </section>
 {% else %}
@@ -41,13 +42,13 @@
 </div>
 {% elif not hits %}<p>Aucun résultat{% if page > 1 %} sur cette page{% endif %}.</p>
 {% else %}
-<p class="meta">Fonds {{ corpus.fonds }}, corpus du {{ corpus.corpus_date|fr_dates }}{% if source.dated and at %} — versions en vigueur le {{ at|fr_dates }}{% endif %}.</p>
+<p class="meta">Fonds {{ corpus.fonds }}, corpus du {{ corpus.corpus_date|fr_dates }}{% if summary %} — {{ summary|join(', ') }}{% endif %}.</p>
 <ol class="hits" start="{{ (page - 1) * 20 + 1 }}"{% if next_url %} data-next="{{ next_url }}"{% endif %}>
 {% include "_hits.html" %}
 </ol>
 <nav class="pages">
-  {% if page > 1 %}<a href="/recherche{{ qs(q=q, type=type, date=at, page=page - 1) }}">← Page précédente</a>{% endif %}
-  {% if has_next %}<a href="/recherche{{ qs(q=q, type=type, date=at, page=page + 1) }}">Page suivante →</a>{% endif %}
+  {% if page > 1 %}<a href="/recherche{{ qs(q=q, type=type, page=page - 1, **filters.params()) }}">← Page précédente</a>{% endif %}
+  {% if has_next %}<a href="/recherche{{ qs(q=q, type=type, page=page + 1, **filters.params()) }}">Page suivante →</a>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

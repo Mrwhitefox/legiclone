@@ -8,7 +8,7 @@ schema stays available at `/api/openapi.json`.
 """
 
 from dataclasses import asdict
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -18,12 +18,13 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from legiclone.mcp import create_mcp, mcp_routes
 from legiclone.models import (
-    Article, ArticleHit, ArticleVersion, Decision, DecisionHit, Document, Journal, Link, PublishedArticle,
+    Article, ArticleHit, ArticleVersion, Decision, DecisionFilters, DecisionHit, Document, Journal, Link, PublishedArticle,
     PublishedArticleHit, PublishedSection, PublishedText, PublishedTextHit, PublishedTocEntry, Section, Text, TextHit,
     TocEntry,
 )
 from legiclone.store.decisions import NATURE_HELP
 from legiclone.store.legi import MAX_LIMIT, SearchUnavailable
+from legiclone.store.search import SORTS, VALIDITIES
 from legiclone.web import mount_web, render_error
 
 DateParam = Annotated[
@@ -36,6 +37,32 @@ SearchDateParam = Annotated[
     Query(alias="date", description="Ne garder que les versions en vigueur à cette date `AAAA-MM-JJ`.",
           pattern=r"^\d{4}-\d{2}-\d{2}$"),
 ]
+DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
+Sort = Annotated[
+    Literal[*SORTS],
+    Query(description="Ordre : `relevance` (pertinence), `date_desc` (le plus récent d'abord) ou `date_asc`. "
+                      "Le tri par date classe toutes les correspondances : restreindre la recherche l'accélère."),
+]
+Validity = Annotated[
+    Literal[*VALIDITIES] | None,
+    Query(description="`in_force` : en vigueur à `date` ; `repealed` : plus en vigueur (abrogé, périmé, annulé…) "
+                      "à `date`, les anciennes versions modifiées sont exclues ; `all` : toutes les versions. "
+                      "Défaut : `in_force` sans `date` ni `state` ; sinon toutes les versions, ou celles en vigueur "
+                      "à `date`."),
+]
+
+
+def date_range(what):
+    """`date_from` and `date_to` query parameters, on `what` (a date described in French)."""
+    return (Annotated[str | None, Query(description=f"Début de période (incluse) `AAAA-MM-JJ` : {what}.",
+                                        pattern=DATE_PATTERN)],
+            Annotated[str | None, Query(description=f"Fin de période (incluse) `AAAA-MM-JJ` : {what}.",
+                                        pattern=DATE_PATTERN)])
+
+
+def legi_validity(validity, at, state):
+    """`validity` of a LEGI search: `in_force` unless a date or a state is given (ADR 0012)."""
+    return "in_force" if validity is None and at is None and state is None else validity
 
 
 class Envelope[T](BaseModel):
@@ -260,18 +287,28 @@ def legi_router(store):
     Limit = Annotated[int, Query(ge=1, le=MAX_LIMIT)]
     Offset = Annotated[int, Query(ge=0)]
     Q = Annotated[str, Query(min_length=1, description='Mots ou "expressions", tous requis.')]
+    ArticleFrom, ArticleTo = date_range("date d'entrée en vigueur de la version de l'article")
+    TextFrom, TextTo = date_range("date du texte")
 
     @r.get("/search/articles", response_model=Envelope[list[ArticleHit]],
            summary="Recherche plein texte dans les articles")
     def search_articles(q: Q, cid: str | None = None, state: str | None = None, at: SearchDateParam = None,
-                        limit: Limit = 20, offset: Offset = 0):
-        return envelope([asdict(h) for h in store.search_articles(q, cid, state, at, limit, offset)])
+                        nature: Annotated[str | None, Query(description="Nature DILA du texte de l'article : "
+                                                            "CODE, LOI, DECRET…")] = None,
+                        validity: Validity = None, date_from: ArticleFrom = None, date_to: ArticleTo = None,
+                        sort: Sort = "relevance", limit: Limit = 20, offset: Offset = 0):
+        return envelope([asdict(h) for h in store.search_articles(
+            q, cid, state, at, limit, offset, nature=nature, validity=legi_validity(validity, at, state),
+            date_from=date_from, date_to=date_to, sort=sort)])
 
     @r.get("/search/texts", response_model=Envelope[list[TextHit]],
            summary="Recherche plein texte dans les titres des textes")
     def search_texts(q: Q, nature: str | None = None, state: str | None = None, at: SearchDateParam = None,
-                     limit: Limit = 20, offset: Offset = 0):
-        return envelope([asdict(h) for h in store.search_texts(q, nature, state, at, limit, offset)])
+                     validity: Validity = None, date_from: TextFrom = None, date_to: TextTo = None,
+                     sort: Sort = "relevance", limit: Limit = 20, offset: Offset = 0):
+        return envelope([asdict(h) for h in store.search_texts(
+            q, nature, state, at, limit, offset, validity=legi_validity(validity, at, state),
+            date_from=date_from, date_to=date_to, sort=sort)])
 
     return r
 
@@ -286,6 +323,7 @@ def decisions_router(store):
     Limit = Annotated[int, Query(ge=1, le=MAX_LIMIT)]
     Offset = Annotated[int, Query(ge=0)]
     Nature = Annotated[str | None, Query(description=NATURE_HELP)]
+    DateFrom, DateTo = date_range("date de la décision")
 
     def envelope(data):
         return _envelope(store, data)
@@ -318,11 +356,22 @@ def decisions_router(store):
             hits = store.recent(nature, limit, offset)
         return envelope([asdict(h) for h in hits])
 
+    @r.get("/filters", response_model=Envelope[DecisionFilters],
+           summary="Valeurs des filtres de la recherche : natures, juridictions, formations")
+    def get_filters():
+        return envelope(asdict(store.filter_values()))
+
     @r.get("/search", response_model=Envelope[list[DecisionHit]],
            summary="Recherche plein texte dans les décisions (titre et texte)")
     def search(q: Annotated[str, Query(min_length=1, description='Mots ou "expressions", tous requis.')],
-               nature: Nature = None, limit: Limit = 20, offset: Offset = 0):
-        return envelope([asdict(h) for h in store.search(q, nature, limit, offset)])
+               nature: Nature = None, date_from: DateFrom = None, date_to: DateTo = None,
+               court: Annotated[str | None, Query(description="Juridiction exacte (JADE, CASS) ; "
+                                                  "valeurs : `/filters`.")] = None,
+               formation: Annotated[str | None, Query(description="Formation exacte (JADE, CASS) ; valeurs : `/filters`.")] = None,
+               sort: Sort = "relevance", limit: Limit = 20, offset: Offset = 0):
+        return envelope([asdict(h) for h in store.search(
+            q, nature, limit, offset, sort=sort, date_from=date_from, date_to=date_to, court=court,
+            formation=formation)])
 
     return r
 
@@ -338,6 +387,7 @@ def jorf_router(store):
     Offset = Annotated[int, Query(ge=0)]
     Q = Annotated[str, Query(min_length=1, description='Mots ou "expressions", tous requis.')]
     Nature = Annotated[str | None, Query(description="Nature DILA du texte : LOI, DECRET, ARRETE, AVIS…")]
+    DateFrom, DateTo = date_range("date de publication au JO")
     PubDate = Annotated[str | None, Query(alias="date", description="Date de publication `AAAA-MM-JJ`.",
                                           pattern=r"^\d{4}-\d{2}-\d{2}$")]
 
@@ -408,12 +458,16 @@ def jorf_router(store):
 
     @r.get("/search/texts", response_model=Envelope[list[PublishedTextHit]],
            summary="Recherche plein texte dans les titres et notices des textes")
-    def search_texts(q: Q, nature: Nature = None, limit: Limit = 20, offset: Offset = 0):
-        return envelope([asdict(h) for h in store.search_texts(q, nature, limit, offset)])
+    def search_texts(q: Q, nature: Nature = None, date_from: DateFrom = None, date_to: DateTo = None,
+                     sort: Sort = "relevance", limit: Limit = 20, offset: Offset = 0):
+        return envelope([asdict(h) for h in store.search_texts(
+            q, nature, limit, offset, date_from=date_from, date_to=date_to, sort=sort)])
 
     @r.get("/search/articles", response_model=Envelope[list[PublishedArticleHit]],
            summary="Recherche plein texte dans les articles")
-    def search_articles(q: Q, cid: str | None = None, nature: Nature = None, limit: Limit = 20, offset: Offset = 0):
-        return envelope([asdict(h) for h in store.search_articles(q, cid, nature, limit, offset)])
+    def search_articles(q: Q, cid: str | None = None, nature: Nature = None, date_from: DateFrom = None,
+                        date_to: DateTo = None, sort: Sort = "relevance", limit: Limit = 20, offset: Offset = 0):
+        return envelope([asdict(h) for h in store.search_articles(
+            q, cid, nature, limit, offset, date_from=date_from, date_to=date_to, sort=sort)])
 
     return r

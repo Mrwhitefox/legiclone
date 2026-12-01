@@ -239,6 +239,15 @@ class Decision:
 
 
 @dataclass(frozen=True)
+class DecisionFilters:
+    """Values accepted by the filters of a search in a fonds of decisions (ADR 0012); empty: filter not offered."""
+
+    natures: tuple[str, ...]  # `nature` (JADE: degree)
+    courts: tuple[str, ...]  # `court`
+    formations: tuple[str, ...]  # `formation`
+
+
+@dataclass(frozen=True)
 class DecisionHit:
     id: str
     nature: str | None  # JADE: degree (CE, CAA, TA, TC)

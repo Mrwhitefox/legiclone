@@ -8,6 +8,7 @@ for a versioned text (LEGI), with its decision date for a decision (CONSTIT, CAS
 """
 
 import re
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -62,6 +63,32 @@ STATES = {
 }
 
 
+# Readable names of the DILA natures (texts and decisions) and of the CASS formations, in the search filters.
+NATURE_LABELS = {
+    "CODE": "Code", "CONSTITUTION": "Constitution", "LOI": "Loi", "LOI_ORGANIQUE": "Loi organique",
+    "LOI_CONSTIT": "Loi constitutionnelle", "ORDONNANCE": "Ordonnance", "DECRET": "Décret", "DECRET_LOI": "Décret-loi",
+    "ARRETE": "Arrêté", "CIRCULAIRE": "Circulaire", "DELIBERATION": "Délibération", "DECISION": "Décision",
+    "AVIS": "Avis", "INSTRUCTION": "Instruction", "RAPPORT": "Rapport", "ACCORD_FONCTION_PUBLIQUE": "Accord",
+    "CONVENTION": "Convention", "TRAITE": "Traité", "ARRET": "Arrêt", "DECLARATION": "Déclaration",
+    "ACCORD": "Accord", "LISTE": "Liste", "ANNONCE": "Annonce", "INFORMATIONS": "Informations",
+}
+
+# Choices of the search filters (ADR 0012): value in the URL → (value for the stores, label).
+VALIDITY_CHOICES = {"": ("in_force", "En vigueur"), "abroge": ("repealed", "Plus en vigueur (abrogés, périmés…)"),
+                    "toutes": ("all", "Toutes les versions")}
+SORT_CHOICES = {"": ("relevance", "Pertinence"), "recent": ("date_desc", "Plus récents d'abord"),
+                "ancien": ("date_asc", "Plus anciens d'abord")}
+
+
+def _label(value):
+    """Readable name of a DILA code (nature, formation…): `NATURE_LABELS`, else `CHAMBRE_SOCIALE` → « Chambre sociale »."""
+    if value in NATURE_LABELS:
+        return NATURE_LABELS[value]
+    if value.isupper() and len(value) > 4:
+        return value.replace("_", " ").capitalize()
+    return value
+
+
 def _state(state):
     return STATES.get(state, state) if state else "État inconnu"
 
@@ -95,7 +122,7 @@ def _qs(**params):
 
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters.update(state=_state, excerpt=_excerpt, path=lambda s: quote(s, safe=""), number=_number,
-                             count=_count, fr_dates=_fr_dates)
+                             count=_count, fr_dates=_fr_dates, label=_label)
 templates.env.globals.update(qs=_qs)
 
 
@@ -150,6 +177,7 @@ def _router():
         in_force = {c.title: c for c in codes if c.state == "VIGUEUR" and c.title}
         return render(request, "home.html", store=store, page_fonds=False, body_class="home",
                       tiles=[_tile(s) for s in library.stores()], legi_search=store is not None,
+                      fields=("vigueur", "date") if store is not None else (), filters=SearchFilters(),
                       usual_codes=[in_force[t] for t in USUAL_CODES if t in in_force], code_count=len(codes))
 
     # URLs before the fonds prefix (ADR 0008): LEGI pages.
@@ -160,8 +188,9 @@ def _router():
         return RedirectResponse(url, status_code=301)
 
     @r.get("/recherche")
-    def search(request: Request, q: str = "", type: str = "tout", date: str = "", page: int = 1,
-               fragment: bool = False):
+    def search(request: Request, q: str = "", type: str = "tout", page: int = 1, fragment: bool = False,
+               date: str = "", vigueur: str = "", nature: str = "", code: str = "", du: str = "", au: str = "",
+               tri: str = "", juridiction: str = "", formation: str = ""):
         library = request.app.state.library
         if not fragment and (url := resolve(library, q)):
             return RedirectResponse(url, status_code=302)  # an identifier: the document itself (ADR 0010)
@@ -169,20 +198,25 @@ def _router():
         current = next((s for s in sources if s.type == type), None)
         if current is None:
             type = "tout"
-        at = date or None
+        f = SearchFilters(date=date, vigueur=vigueur, nature=nature, code=code, du=du, au=au, tri=tri,
+                          juridiction=juridiction, formation=formation)
+        f = f.restricted(current.fields if current else ALL_FIELDS)
+        at = f.date or None
         page = max(1, page)
         offset = (page - 1) * PAGE_SIZE
 
         def next_url(has_next):  # the fragment of the next results (infinite scroll)
-            return "/recherche" + _qs(q=q, type=type, date=at, page=page + 1, fragment=1) if has_next else None
+            return "/recherche" + _qs(q=q, type=type, **f.params(), page=page + 1, fragment=1) if has_next else None
 
         if fragment:  # the next results of a tab, for the infinite scroll
             if current is None or not q.strip():
                 return render_error(request, 404, "Page introuvable.")
             try:
-                hits = current.search(q, at, PAGE_SIZE + 1, offset)
+                hits = current.search(q, f, PAGE_SIZE + 1, offset)
             except SearchUnavailable as e:
                 return render_error(request, 503, f"Recherche indisponible : {e}")
+            except ValueError as e:
+                return render_error(request, 400, str(e))
             return _fragment(request, "search", hits[:PAGE_SIZE], next_url(len(hits) > PAGE_SIZE),
                              source=current, at=at)
 
@@ -190,7 +224,7 @@ def _router():
         if q.strip():
             for s in sources:
                 try:
-                    s.count = s.counter(q, at)
+                    s.count = s.counter(q, f.restricted(s.fields))
                 except SearchUnavailable as e:
                     s.unavailable = str(e)
                 except ValueError as e:
@@ -200,17 +234,18 @@ def _router():
             if current is None:
                 for s in sources:
                     if s.count:
-                        s.hits = s.search(q, at, SYNTHESIS_SIZE, 0)
+                        s.hits = s.search(q, f.restricted(s.fields), SYNTHESIS_SIZE, 0)
             elif current.unavailable:
                 return render_error(request, 503, f"Recherche indisponible : {current.unavailable}")
             else:
-                hits = current.search(q, at, PAGE_SIZE + 1, offset)
+                hits = current.search(q, f, PAGE_SIZE + 1, offset)
                 hits, has_next = hits[:PAGE_SIZE], len(hits) > PAGE_SIZE
+        fields_shown = current.fields if current else (ALL_FIELDS if sources else ())
         return render(request, "search.html", store=current.store if current else None,
                       page_fonds=current is not None, body_class="search", kind="search", q=q, type=type, at=at,
                       page=page, error=error, sources=sources, source=current, hits=hits, has_next=has_next,
-                      next_url=next_url(has_next),
-                      show_dates=_legi(request) is not None and (current is None or current.dated))
+                      next_url=next_url(has_next), filters=f, fields=fields_shown,
+                      choices=_filter_choices(request, current, f), summary=_filters_summary(request, current, f))
 
     @r.get("/legi/codes")
     def codes(request: Request):
@@ -420,44 +455,178 @@ def _decision_store(request, key):
     return store if store is not None and store.kind == "decisions" else None
 
 
+@dataclass(frozen=True)
+class SearchFilters:
+    """Filters and sort of the search page (ADR 0012), as named in its URL (French, like `date`); "" = default."""
+
+    date: str = ""  # reference date of `vigueur` (empty: today)
+    vigueur: str = ""  # `VALIDITY_CHOICES`
+    nature: str = ""
+    code: str = ""  # LEGITEXT… of a text, for the LEGI articles
+    du: str = ""  # period: date of the text, of publication or of the decision
+    au: str = ""
+    tri: str = ""  # `SORT_CHOICES`
+    juridiction: str = ""
+    formation: str = ""
+
+    def __post_init__(self):
+        for name in fields(self):  # unknown choices fall back on the default
+            object.__setattr__(self, name.name, (getattr(self, name.name) or "").strip())
+        if self.vigueur not in VALIDITY_CHOICES:
+            object.__setattr__(self, "vigueur", "")
+        if self.tri not in SORT_CHOICES:
+            object.__setattr__(self, "tri", "")
+
+    @property
+    def validity(self):
+        return VALIDITY_CHOICES[self.vigueur][0]
+
+    @property
+    def sort(self):
+        return SORT_CHOICES[self.tri][0]
+
+    def restricted(self, names):
+        """These filters, with only the `names` ones kept (the others back to their default)."""
+        return replace(self, **{f.name: "" for f in fields(self) if f.name not in names})
+
+    def params(self):
+        """{URL parameter: value} of the filters set, for the links of the search page."""
+        return {f.name: getattr(self, f.name) for f in fields(self) if getattr(self, f.name)}
+
+    def common_params(self):
+        """`params` of the filters every tab shares (`ALL_FIELDS`), for the links from one tab to another."""
+        return self.restricted(ALL_FIELDS).params()
+
+    def __bool__(self):
+        return bool(self.params())
+
+    def get(self, name):  # a value or None, for the stores
+        return getattr(self, name) or None
+
+
+ALL_FIELDS = ("vigueur", "date", "du", "au")  # filters of the « Tout » view, applied to each source they concern
+_LEGI_FIELDS = ("vigueur", "date", "nature", "du", "au", "tri")
+
+
 class _SearchSource:
     """A place the common search looks into: a `type` of the search page (a tab), its store and functions."""
 
-    def __init__(self, type, label, title, store, search, counter, dated=False):
+    def __init__(self, type, label, title, store, search, counter, fields, natures=None):
         # `label`: short tab name (name of the base) ; `title`: full name, shown on hover and as a heading.
-        self.type, self.label, self.title, self.store, self.dated = type, label, title, store, dated
-        self.search, self.counter = search, counter  # (q, at, limit, offset) -> hits ; (q, at) -> capped count
+        self.type, self.label, self.title, self.store, self.fields = type, label, title, store, fields
+        self.search, self.counter = search, counter  # (q, filters, limit, offset) -> hits ; (q, filters) -> count
+        self.natures = natures  # () -> natures of the `nature` filter
         self.count, self.unavailable, self.hits = None, None, []  # set by the search page
+
+    @property
+    def dated(self):  # versions in force at a date (LEGI)
+        return "date" in self.fields
 
 
 def _search_sources(request):
     """The places the common search looks into, in the order of the tabs: LEGI, JORF, then each fonds of decisions."""
     sources = []
     if legi := _legi(request):
+        def legi_articles(f):
+            return {"cid": f.get("code"), **legi_texts(f)}
+
+        def legi_texts(f):
+            return {"nature": f.get("nature"), "at": f.get("date"), "validity": f.validity,
+                    "date_from": f.get("du"), "date_to": f.get("au")}
+
         sources += [
             _SearchSource("articles", "LEGI · articles", "Articles des codes et lois (LEGI)", legi,
-                          lambda q, at, limit, offset: legi.search_articles(q, at=at, limit=limit, offset=offset),
-                          lambda q, at: legi.search_articles_count(q, at=at), dated=True),
+                          lambda q, f, limit, offset: legi.search_articles(
+                              q, limit=limit, offset=offset, sort=f.sort, **legi_articles(f)),
+                          lambda q, f: legi.search_articles_count(q, **legi_articles(f)),
+                          (*_LEGI_FIELDS, "code"), legi.natures),
             _SearchSource("textes", "LEGI · textes", "Titres des codes et lois (LEGI)", legi,
-                          lambda q, at, limit, offset: legi.search_texts(q, at=at, limit=limit, offset=offset),
-                          lambda q, at: legi.search_texts_count(q, at=at), dated=True),
+                          lambda q, f, limit, offset: legi.search_texts(
+                              q, limit=limit, offset=offset, sort=f.sort, **legi_texts(f)),
+                          lambda q, f: legi.search_texts_count(q, **legi_texts(f)), _LEGI_FIELDS, legi.natures),
         ]
     if jorf := _jorf(request):
+        def jorf_filters(f):
+            return {"nature": f.get("nature"), "date_from": f.get("du"), "date_to": f.get("au")}
+
+        jorf_fields = ("nature", "du", "au", "tri")
         sources += [
             _SearchSource("jorf-textes", "JORF · textes", "Titres et notices des textes du Journal officiel (JORF)", jorf,
-                          lambda q, at, limit, offset: jorf.search_texts(q, limit=limit, offset=offset),
-                          lambda q, at: jorf.search_texts_count(q)),
+                          lambda q, f, limit, offset: jorf.search_texts(
+                              q, limit=limit, offset=offset, sort=f.sort, **jorf_filters(f)),
+                          lambda q, f: jorf.search_texts_count(q, **jorf_filters(f)), jorf_fields, jorf.natures),
             _SearchSource("jorf-articles", "JORF · articles", "Articles du Journal officiel (JORF)", jorf,
-                          lambda q, at, limit, offset: jorf.search_articles(q, limit=limit, offset=offset),
-                          lambda q, at: jorf.search_articles_count(q)),
+                          lambda q, f, limit, offset: jorf.search_articles(
+                              q, limit=limit, offset=offset, sort=f.sort, **jorf_filters(f)),
+                          lambda q, f: jorf.search_articles_count(q, **jorf_filters(f)), jorf_fields, jorf.natures),
         ]
     for store in _decision_stores(request):
+        def decision_filters(f, store=store):
+            filters = {"nature": f.get("nature"), "date_from": f.get("du"), "date_to": f.get("au")}
+            if store.court_column:
+                filters["court"] = f.get("juridiction")
+            if store.formation_column:
+                filters["formation"] = f.get("formation")
+            return filters
+
+        fields_ = ("nature", "du", "au", "tri")
+        fields_ += ("juridiction",) * bool(store.court_column) + ("formation",) * bool(store.formation_column)
         sources.append(_SearchSource(
             store.corpus.key, store.corpus.fonds,
             FONDS_NAMES.get(store.corpus.key, f"Décisions ({store.corpus.fonds})"), store,
-            lambda q, at, limit, offset, store=store: store.search(q, limit=limit, offset=offset),
-            lambda q, at, store=store: store.search_count(q)))
+            lambda q, f, limit, offset, store=store, filters=decision_filters: store.search(
+                q, limit=limit, offset=offset, sort=f.sort, **filters(f)),
+            lambda q, f, store=store, filters=decision_filters: store.search_count(q, **filters(f)),
+            fields_, store.natures))
     return sources
+
+
+def _filter_choices(request, source, f):
+    """Options of the `<select>` filters of `source` (None: the « Tout » view): {name: [(value, label)]}."""
+    choices = {"vigueur": [(k, label) for k, (_, label) in VALIDITY_CHOICES.items()],
+               "tri": [(k, label) for k, (_, label) in SORT_CHOICES.items()]}
+    if source is None:
+        return choices
+    if source.natures:
+        values = [n if isinstance(n, str) else n[0] for n in source.natures()]
+        choices["nature"] = [(v, _label(v)) for v in values if v]
+        choices["nature_label"] = getattr(source.store, "nature_label", "Nature du texte")
+    if "code" in source.fields:
+        codes = [(c.cid, c.title or c.cid) for c in source.store.codes() if c.state == "VIGUEUR"]
+        if f.code and f.code not in {cid for cid, _ in codes}:  # e.g. a text that is not a code in force
+            text = source.store.text_at(f.code) or source.store.text_version(f.code)
+            codes.insert(0, (f.code, (text.title if text else None) or f.code))
+        choices["code"] = codes
+    if "juridiction" in source.fields or "formation" in source.fields:
+        facets = source.store.facets()
+        choices["juridiction"] = [(v, v) for v in facets["court"]]
+        choices["formation"] = [(v, _label(v)) for v in facets["formation"]]
+    return choices
+
+
+def _filters_summary(request, source, f):
+    """The filters in force, in words, for the line above the results: « versions en vigueur le …, lois »."""
+    parts = []
+    if (source.dated if source else _legi(request) is not None):
+        when = f"le {_fr_dates(f.date)}" if f.date else "aujourd'hui"
+        parts.append({"in_force": f"versions en vigueur {when}",
+                      "repealed": f"textes et articles plus en vigueur {when}",
+                      "all": "toutes les versions"}[f.validity])
+    if f.nature:
+        parts.append(f"nature : {_label(f.nature)}")
+    if f.code and source is not None and "code" in source.fields:
+        text = source.store.text_at(f.code) or source.store.text_version(f.code)
+        parts.append(f"dans : {(text.title if text else None) or f.code}")
+    if f.juridiction:
+        parts.append(f"juridiction : {f.juridiction}")
+    if f.formation:
+        parts.append(f"formation : {_label(f.formation)}")
+    if f.du or f.au:
+        parts.append(("du " + _fr_dates(f.du) if f.du else "") + (" " if f.du and f.au else "")
+                     + ("au " + _fr_dates(f.au) if f.au else ""))
+    if f.tri:
+        parts.append(SORT_CHOICES[f.tri][1].lower())
+    return parts
 
 
 def _tile(store):

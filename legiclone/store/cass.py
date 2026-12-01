@@ -123,13 +123,15 @@ class CassStore(DecisionStore):
 
     # Full-text search
 
-    def search(self, query, nature=None, limit=20, offset=0):
-        """Decisions whose title, headnotes or text match all terms of `query`, best first."""
-        sql, args = self._match_decisions(
+    def search(self, query, nature=None, limit=20, offset=0, *, sort=None, **filters):
+        """Decisions whose title, headnotes or text match all terms of `query`, best first (or by date, `sort`).
+
+        Filters (`DecisionStore._match_decisions`): `nature`, `date_from`, `date_to`, `court`, `formation`.
+        """
+        rows = self._search_decisions(
             "id, nature, numero, date_dec, titre, solution, snippet(decisions_fts, -1, '**', '**', '…', 24)",
-            query, nature)
-        sql += " ORDER BY rank LIMIT ? OFFSET ?"
-        return self._hits(self._fts.execute(sql, [*args, *page(limit, offset)]).fetchall())
+            query, nature, limit, offset, sort, **filters)
+        return self._hits(rows)
 
     def _hits(self, rows):
         """DecisionHits of `(id, nature, numero, date, title, solution[, excerpt])` rows, numbered by pourvois."""

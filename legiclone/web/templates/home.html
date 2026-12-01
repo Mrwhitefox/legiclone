@@ -3,7 +3,7 @@
 {% block title %}Accueil{% endblock %}
 {% block main %}
 <h1>Rechercher dans le droit français</h1>
-{{ search_bar(dates=legi_search) }}
+{{ search_bar(fields=fields, filters=filters) }}
 
 <ul class="tiles">
 {% for t in tiles %}{% set s = t.store %}

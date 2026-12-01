@@ -24,6 +24,7 @@ class ConstitStore(DecisionStore):
     fts_schema_version = FTS_SCHEMA_VERSION
     import_error = ConstitImportError
     number_hint = "2010-1 QPC, 71-44 DC…"
+    court_column = formation_column = None  # a single court: its FTS index has no such columns
 
     # Common model (ADR 0005)
 
@@ -104,11 +105,13 @@ class ConstitStore(DecisionStore):
 
     # Full-text search
 
-    def search(self, query, nature=None, limit=20, offset=0):
-        """Decisions whose title or text matches all terms of `query`, best first."""
-        sql, args = self._match_decisions(
+    def search(self, query, nature=None, limit=20, offset=0, *, sort=None, **filters):
+        """Decisions whose title or text matches all terms of `query`, best first (or by date, `sort`).
+
+        Filters (`DecisionStore._match_decisions`): `nature`, `date_from`, `date_to`, `court`, `formation`.
+        """
+        rows = self._search_decisions(
             "id, nature, numero, date_dec, titre, solution, snippet(decisions_fts, 1, '**', '**', '…', 24)",
-            query, nature)
-        sql += " ORDER BY rank LIMIT ? OFFSET ?"
+            query, nature, limit, offset, sort, **filters)
         return [DecisionHit(id_, nat, num, date, title or None, sol, excerpt)
-                for id_, nat, num, date, title, sol, excerpt in self._fts.execute(sql, [*args, *page(limit, offset)])]
+                for id_, nat, num, date, title, sol, excerpt in rows]

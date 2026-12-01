@@ -152,6 +152,29 @@ def test_search_counts(store):
         store.search_texts_count(" ")
 
 
+def test_search_filters_and_sort(store):
+    everything = store.search_texts("loi", limit=100)
+    dates = {h.id: h.publication_date for h in everything}
+    assert dates[LOI_1985] == "1985-12-31" and dates["JORFTEXT000000879325"] == "1917-03-16"
+    asc = store.search_texts("loi", sort="date_asc", limit=100)
+    assert [h.publication_date for h in asc] == sorted(dates.values()) and asc[0].id == "JORFTEXT000000879325"
+    desc = store.search_texts("loi", sort="date_desc", limit=100)
+    assert [h.publication_date for h in desc] == [h.publication_date for h in asc][::-1]
+    assert [h.id for h in store.search_texts("loi", date_from="1980-01-01", date_to="1990-01-01")] == [LOI_1985]
+    assert store.search_texts_count("loi", date_to="1990-01-01") == 2
+    assert store.search_texts_count("loi", date_from="1990-01-01") == len(everything) - 2
+    arts = store.search_articles("loi", sort="date_asc", limit=100)
+    assert [h.publication_date for h in arts] == sorted(h.publication_date for h in arts)
+    assert [h.id for h in store.search_articles("loi", date_from="2026-11-29")] != []
+    assert store.search_articles("loi", date_to="2000-01-01", limit=100) == [
+        h for h in arts if h.publication_date <= "2000-01-01"]
+    assert store.search_articles_count("loi", date_from="2026-11-29") == len(
+        store.search_articles("loi", date_from="2026-11-29", limit=100))
+    for bad in ({"sort": "x"}, {"date_from": "2026-13-01"}):
+        with pytest.raises(ValueError):
+            store.search_texts("loi", **bad)
+
+
 def test_document_count(store):
     assert store.document_count() == 58 and store.document_label == "textes"
 
@@ -248,6 +271,23 @@ def test_mcp_jorf_tools(make_full_app):
     assert call(make_full_app, "search_jorf_articles", query="Sancy FM")[0]["id"] == ARCOM_ANNEXE_ART
 
 
+def test_api_mcp_search_filters(client, make_full_app):
+    texts, articles = "/api/jorf/search/texts", "/api/jorf/search/articles"
+    got = get(client, texts, q="loi", date_to="1990-01-01", sort="date_desc")
+    assert [h["id"] for h in got] == [LOI_1985, "JORFTEXT000000879325"]
+    assert [h["publication_date"] for h in get(client, articles, q="loi", sort="date_asc", date_to="2000-01-01")] == sorted(
+        h["publication_date"] for h in get(client, articles, q="loi", date_to="2000-01-01"))
+    assert get(client, articles, q="loi", date_from="2026-11-29")
+    for params in ({"sort": "x"}, {"date_from": "hier"}, {"date_to": "2026-02-31"}):
+        assert get(client, texts, 422, q="loi", **params)
+    got = call(make_full_app, "search_jorf_texts", query="loi", date_to="1990-01-01", sort="date_asc")
+    assert [h["id"] for h in got] == ["JORFTEXT000000879325", LOI_1985]
+    assert call(make_full_app, "search_jorf_articles", query="loi", date_from="2026-11-29", sort="date_desc")
+    assert "Paramètre invalide (sort" in call(make_full_app, "search_jorf_texts", error=True, query="loi", sort="x")
+    assert "Date de fin invalide" in call(make_full_app, "search_jorf_articles", error=True, query="loi",
+                                          date_to="2026-02-31")
+
+
 # Web
 
 def page(client, url, status=200, **params):
@@ -306,7 +346,7 @@ def test_web_search_and_site_home(client):
     html = page(client, "/recherche", q="radio temporaire", type="jorf-textes")
     assert f"/jorf/textes/{ARCOM}" in html and "<mark>" in html
     html = page(client, "/recherche", q="Sancy FM", type="jorf-articles")
-    assert f"/jorf/articles/{ARCOM_ANNEXE_ART}" in html and 'type="date"' not in html
+    assert f"/jorf/articles/{ARCOM_ANNEXE_ART}" in html and 'name="date"' not in html  # no validity date
     html = client.get("/").text
     assert '<a href="/jorf">Journal officiel (JORF)</a>' in html and "Corpus du 29/11/2026" in html
     assert "Textes et numéros du JO →" in html and '<ul class="latest">' not in html

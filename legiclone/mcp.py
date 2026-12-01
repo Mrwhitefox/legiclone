@@ -5,7 +5,7 @@ corpus date of that fonds; errors quote the source too. Texts are plain text (`l
 """
 
 from dataclasses import asdict
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
@@ -14,11 +14,12 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, ValidationError
 
 from legiclone.models import (
-    Article, ArticleHit, ArticleVersion, Decision, DecisionHit, Document, Journal, Link, PublishedArticle,
+    Article, ArticleHit, ArticleVersion, Decision, DecisionFilters, DecisionHit, Document, Journal, Link, PublishedArticle,
     PublishedArticleHit, PublishedText, PublishedTextHit, PublishedTocEntry, Section, Text, TextHit, TocEntry,
 )
 from legiclone.store.decisions import NATURE_HELP
 from legiclone.store.legi import MAX_LIMIT, SearchUnavailable
+from legiclone.store.search import SORTS, VALIDITIES
 
 INSTRUCTIONS = """\
 Lexpresso : miroir hors ligne des fonds open data de la DILA (Légifrance). Lecture seule.
@@ -65,6 +66,28 @@ Cid = Annotated[str, Field(description="Identifiant du texte : LEGITEXT… pour 
 Num = Annotated[str, Field(description="Numéro de l'article, tel qu'écrit dans le texte (ex. « 1240 », « L. 121-1 »).")]
 Query = Annotated[str, Field(min_length=1, description='Mots ou "expressions", tous requis.')]
 State = Annotated[str | None, Field(description="État DILA : VIGUEUR, MODIFIE, ABROGE…")]
+Sort = Annotated[Literal[*SORTS], Field(
+    description="Ordre : `relevance` (pertinence), `date_desc` (le plus récent d'abord) ou `date_asc`. "
+                "Le tri par date classe toutes les correspondances : restreindre la recherche l'accélère.")]
+Validity = Annotated[Literal[*VALIDITIES] | None, Field(
+    description="`in_force` : en vigueur à `date` ; `repealed` : plus en vigueur à `date` (abrogé, périmé, annulé…), "
+                "les anciennes versions simplement modifiées sont exclues ; `all` : toutes les versions. "
+                "Défaut : `in_force` sans `date` ni `state` ; sinon toutes les versions, ou celles en vigueur à `date`.")]
+
+
+def legi_validity(validity, date, state):
+    """`validity` of a LEGI search: `in_force` unless a date or a state is given (ADR 0012)."""
+    return "in_force" if validity is None and date is None and state is None else validity
+
+
+def date_range(what):
+    """`date_from` and `date_to` parameters, on `what` (a date described in French)."""
+    return (Annotated[str | None, Field(description=f"Début de période (incluse) AAAA-MM-JJ : {what}.",
+                                        pattern=r"^\d{4}-\d{2}-\d{2}$")],
+            Annotated[str | None, Field(description=f"Fin de période (incluse) AAAA-MM-JJ : {what}.",
+                                        pattern=r"^\d{4}-\d{2}-\d{2}$")])
+
+
 Limit = Annotated[int, Field(ge=1, le=MAX_LIMIT, description="Nombre maximal de résultats.")]
 Offset = Annotated[int, Field(ge=0, description="Nombre de résultats à sauter (pagination).")]
 
@@ -179,10 +202,10 @@ def _legi_tools(mcp, store):
             fail(f"{what} introuvable.")
         return envelope(asdict(obj))
 
-    def call(fn, *args):
+    def call(fn, *args, **kwargs):
         """Core errors (invalid date, search unavailable) become tool errors."""
         try:
-            return fn(*args)
+            return fn(*args, **kwargs)
         except SearchUnavailable as e:
             fail(f"Recherche indisponible : {e}")
         except ValueError as e:
@@ -251,20 +274,34 @@ def _legi_tools(mcp, store):
 
     # Full-text search
 
+    ArticleFrom, ArticleTo = date_range("date d'entrée en vigueur de la version de l'article")
+    TextFrom, TextTo = date_range("date du texte")
+
     @tool(annotations=READ_ONLY)
     def search_articles(query: Query, cid: Cid | None = None, state: State = None, date: SearchDate = None,
-                        limit: Limit = 20, offset: Offset = 0) -> Envelope[list[ArticleHit]]:
-        """Recherche plein texte dans les articles, les plus pertinents d'abord.
+                        nature: Annotated[str | None, Field(description="Nature DILA du texte de l'article : "
+                                                            "CODE, LOI, DECRET…")] = None,
+                        validity: Validity = None, date_from: ArticleFrom = None, date_to: ArticleTo = None,
+                        sort: Sort = "relevance", limit: Limit = 20, offset: Offset = 0
+                        ) -> Envelope[list[ArticleHit]]:
+        """Recherche plein texte dans les articles, les plus pertinents d'abord (ou par date, `sort`).
+        Sans `date` ni `state`, seules les versions en vigueur sont cherchées (`validity=all` : toutes).
         L'extrait encadre les termes trouvés par `**`."""
-        return envelope([asdict(h) for h in call(store.search_articles, query, cid, state, date, limit, offset)])
+        return envelope([asdict(h) for h in call(
+            store.search_articles, query, cid, state, date, limit, offset, nature=nature,
+            validity=legi_validity(validity, date, state), date_from=date_from, date_to=date_to, sort=sort)])
 
     @tool(annotations=READ_ONLY)
     def search_texts(query: Query,
                      nature: Annotated[str | None, Field(description="Nature DILA : CODE, LOI, DECRET…")] = None,
-                     state: State = None, date: SearchDate = None,
+                     state: State = None, date: SearchDate = None, validity: Validity = None,
+                     date_from: TextFrom = None, date_to: TextTo = None, sort: Sort = "relevance",
                      limit: Limit = 20, offset: Offset = 0) -> Envelope[list[TextHit]]:
-        """Recherche plein texte dans les titres des textes (codes, lois, décrets…)."""
-        return envelope([asdict(h) for h in call(store.search_texts, query, nature, state, date, limit, offset)])
+        """Recherche plein texte dans les titres des textes (codes, lois, décrets…).
+        Sans `date` ni `state`, seuls les textes en vigueur sont cherchés (`validity=all` : tous)."""
+        return envelope([asdict(h) for h in call(
+            store.search_texts, query, nature, state, date, limit, offset,
+            validity=legi_validity(validity, date, state), date_from=date_from, date_to=date_to, sort=sort)])
 
 def _jorf_tools(mcp, store):
     """Tools of the JORF fonds (texts published in the Journal officiel, ADR 0009)."""
@@ -273,6 +310,7 @@ def _jorf_tools(mcp, store):
     Nature = Annotated[str | None, Field(description="Nature DILA du texte : LOI, DECRET, ARRETE, AVIS…")]
     PubDate = Annotated[str | None, Field(description="Date de publication au JO, AAAA-MM-JJ.",
                                           pattern=r"^\d{4}-\d{2}-\d{2}$")]
+    DateFrom, DateTo = date_range("date de publication au JO")
 
     def envelope(data: Any):
         return _envelope(store, data)
@@ -285,9 +323,9 @@ def _jorf_tools(mcp, store):
             fail(f"{what} introuvable.")
         return envelope(asdict(obj))
 
-    def call(fn, *args):
+    def call(fn, *args, **kwargs):
         try:
-            return fn(*args)
+            return fn(*args, **kwargs)
         except SearchUnavailable as e:
             fail(f"Recherche indisponible : {e}")
         except ValueError as e:
@@ -358,18 +396,23 @@ def _jorf_tools(mcp, store):
         return envelope([asdict(l) for l in store.links(text_id)])
 
     @tool(annotations=READ_ONLY)
-    def search_jorf_texts(query: Query, nature: Nature = None, limit: Limit = 20,
+    def search_jorf_texts(query: Query, nature: Nature = None, date_from: DateFrom = None, date_to: DateTo = None,
+                          sort: Sort = "relevance", limit: Limit = 20,
                           offset: Offset = 0) -> Envelope[list[PublishedTextHit]]:
-        """Recherche plein texte dans les titres et notices des textes publiés au JO, les plus pertinents d'abord."""
-        return envelope([asdict(h) for h in call(store.search_texts, query, nature, limit, offset)])
+        """Recherche plein texte dans les titres et notices des textes publiés au JO, les plus pertinents d'abord
+        (ou par date de publication, `sort`)."""
+        return envelope([asdict(h) for h in call(store.search_texts, query, nature, limit, offset,
+                                                 date_from=date_from, date_to=date_to, sort=sort)])
 
     @tool(annotations=READ_ONLY)
     def search_jorf_articles(query: Query, text_id: Annotated[str | None, Field(
             description="Limiter à un texte JORFTEXT….")] = None, nature: Nature = None,
+            date_from: DateFrom = None, date_to: DateTo = None, sort: Sort = "relevance",
             limit: Limit = 20, offset: Offset = 0) -> Envelope[list[PublishedArticleHit]]:
-        """Recherche plein texte dans les articles publiés au JO, les plus pertinents d'abord.
-        L'extrait encadre les termes trouvés par `**`."""
-        return envelope([asdict(h) for h in call(store.search_articles, query, text_id, nature, limit, offset)])
+        """Recherche plein texte dans les articles publiés au JO, les plus pertinents d'abord
+        (ou par date de publication, `sort`). L'extrait encadre les termes trouvés par `**`."""
+        return envelope([asdict(h) for h in call(store.search_articles, query, text_id, nature, limit, offset,
+                                                 date_from=date_from, date_to=date_to, sort=sort)])
 
 
 def _decision_tools(mcp, stores):
@@ -377,6 +420,7 @@ def _decision_tools(mcp, stores):
     names = ", ".join(s.corpus.fonds for s in stores.values())
     Fonds = Annotated[str, Field(description=f"Fonds de décisions : {names}.")]
     Nature = Annotated[str | None, Field(description=NATURE_HELP)]
+    DateFrom, DateTo = date_range("date de la décision")
 
     def store_of(fonds):
         store = stores.get(fonds.lower())
@@ -384,9 +428,9 @@ def _decision_tools(mcp, stores):
             raise mcp.error(f"Pas de fonds de décisions {fonds.upper()} chargé ({names}).")
         return store
 
-    def call(store, fn, *args):
+    def call(store, fn, *args, **kwargs):
         try:
-            return fn(*args)
+            return fn(*args, **kwargs)
         except SearchUnavailable as e:
             raise mcp.error(f"Recherche indisponible : {e}", store.corpus.source) from e
         except ValueError as e:
@@ -422,12 +466,27 @@ def _decision_tools(mcp, stores):
         return _envelope(store, [asdict(h) for h in call(store, store.decisions_by_number, number, nature)])
 
     @tool(annotations=READ_ONLY)
-    def search_decisions(fonds: Fonds, query: Query, nature: Nature = None,
-                         limit: Limit = 20, offset: Offset = 0) -> Envelope[list[DecisionHit]]:
-        """Recherche plein texte dans les décisions (titre et texte), les plus pertinentes d'abord.
-        L'extrait encadre les termes trouvés par `**`."""
+    def list_decision_filters(fonds: Fonds) -> Envelope[DecisionFilters]:
+        """Valeurs acceptées par les filtres `nature`, `court` et `formation` de `search_decisions` pour ce fonds
+        (liste vide : filtre sans objet, par exemple `court` pour CONSTIT)."""
         store = store_of(fonds)
-        return _envelope(store, [asdict(h) for h in call(store, store.search, query, nature, limit, offset)])
+        return _envelope(store, asdict(store.filter_values()))
+
+    @tool(annotations=READ_ONLY)
+    def search_decisions(
+        fonds: Fonds, query: Query, nature: Nature = None, date_from: DateFrom = None, date_to: DateTo = None,
+        court: Annotated[str | None, Field(description="Juridiction exacte (CASS, JADE ; sans objet pour CONSTIT),"
+                                                       " valeurs : `list_decision_filters`.")] = None,
+        formation: Annotated[str | None, Field(description="Formation exacte (CASS, JADE ; sans objet pour"
+                                                           " CONSTIT) ; valeurs : `list_decision_filters`.")] = None,
+        sort: Sort = "relevance", limit: Limit = 20, offset: Offset = 0,
+    ) -> Envelope[list[DecisionHit]]:
+        """Recherche plein texte dans les décisions (titre et texte), les plus pertinentes d'abord
+        (ou par date de la décision, `sort`). L'extrait encadre les termes trouvés par `**`."""
+        store = store_of(fonds)
+        return _envelope(store, [asdict(h) for h in call(
+            store, store.search, query, nature, limit, offset, sort=sort, date_from=date_from, date_to=date_to,
+            court=court, formation=formation)])
 
 
 

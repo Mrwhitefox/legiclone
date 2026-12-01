@@ -316,6 +316,94 @@ def test_search_refused_on_stale_index(legi_import, tmp_path):
         store.search_texts("civil")
 
 
+def test_search_refused_on_old_fts_version(legi_import, tmp_path):
+    fts_path = tmp_path / "legi-fts.sqlite"
+    shutil.copy(legi_import[1], fts_path)
+    with sqlite3.connect(fts_path) as conn:
+        conn.execute("UPDATE meta SET value = '1' WHERE key = 'fts_schema_version'")
+    with LegiStore(legi_import[0], fts_path) as store, pytest.raises(SearchUnavailable, match="version inattendue"):
+        store.search_articles("dommage")
+
+
+# Search filters and sort orders (ADR 0012)
+
+def ids(hits):
+    return [h.id for h in hits]
+
+
+def test_search_validity(legi_store):
+    s = legi_store
+    legacy = s.search_articles("loi", limit=100)
+    assert ids(legacy) == ids(s.search_articles("loi", validity="all", limit=100))  # no `at`: every version
+    assert {h.state for h in legacy} == {"ABROGE", "MODIFIE", "VIGUEUR"}
+    assert {h.state for h in s.search_articles("loi", at="2000-01-01")} == {"MODIFIE"}  # `at`: in force then
+    in_force = s.search_articles("loi", validity="in_force", limit=100)
+    assert {h.state for h in in_force} == {"VIGUEUR"} and all(h.valid_until is None for h in in_force)
+    assert ids(s.search_articles("loi", validity="in_force", at="2000-01-01")) == ids(
+        s.search_articles("loi", at="2000-01-01"))
+    repealed = s.search_articles("loi", validity="repealed", limit=100)
+    assert ids(repealed) == ["LEGIARTI000006272797", "LEGIARTI000006645952"]
+    assert {h.state for h in repealed} == {"ABROGE"} and all(h.valid_until for h in repealed)  # no MODIFIE
+    assert s.search_articles("loi", validity="repealed", at="2000-01-01") == []  # not ended yet
+    assert len(legacy) == len(s.search_articles("loi", validity="all", limit=100)) > len(in_force) + len(repealed)
+    assert [(h.id, h.state) for h in s.search_texts("loi", validity="repealed")] == [
+        ("LEGITEXT000006068346", "ABROGE"), ("LEGITEXT000005621204", "ABROGE")]
+    assert [h.state for h in s.search_texts("loi", validity="in_force")] == ["VIGUEUR"]
+    assert len(s.search_texts("loi", validity="all")) == 4 == len(s.search_texts("loi"))
+    assert s.search_articles_count("loi", validity="repealed") == 2
+    assert s.search_texts_count("loi", validity="in_force") == 1
+    assert s.search_texts_count("loi", validity="all") == 4
+
+
+def test_search_nature_and_period(legi_store):
+    s = legi_store
+    assert ids(s.search_articles("responsabilite", nature="LOI", validity="all")) == []
+    by_nature = [ids(s.search_articles("responsabilite", nature=n, validity="all")) for n in ("CODE", "CONSTITUTION")]
+    both = sorted(by_nature[0] + by_nature[1])
+    assert all(by_nature) and both == sorted(ids(s.search_articles("responsabilite", validity="all")))
+    assert s.search_articles_count("responsabilite", nature="LOI", validity="all") == 0
+    # Articles: date the version came into force; texts: date of the text.
+    got = s.search_articles("responsabilite", validity="all", date_from="1990-01-01", date_to="2016-10-01")
+    assert sorted(h.valid_from for h in got) == ["1995-08-05", "2009-03-01", "2016-10-01"]
+    assert s.search_articles_count("responsabilite", validity="all", date_from="2016-10-02") == 1
+    assert ids(s.search_texts("loi", validity="all", date_from="1990-01-01", date_to="2000-01-01")) == [
+        "LEGITEXT000005621204"]
+    assert s.search_texts_count("loi", validity="all", date_to="1970-12-31") == 2
+
+
+def test_search_sort(legi_store):
+    s = legi_store
+    asc = [h.valid_from for h in s.search_articles("responsabilite", validity="all", sort="date_asc")]
+    assert asc == sorted(asc) and len(asc) == 5
+    desc = [h.valid_from for h in s.search_articles("responsabilite", validity="all", sort="date_desc")]
+    assert desc == asc[::-1]
+    assert ids(s.search_articles("loi", sort="relevance")) == ids(s.search_articles("loi"))
+    # Texts by date of the text: the two texts of 1970 first (ties by relevance), then 1996, then 2023.
+    assert ids(s.search_texts("loi", validity="all", sort="date_asc"))[2:] == [
+        "LEGITEXT000005621204", "LEGITEXT000047817427"]
+    assert ids(s.search_texts("loi", validity="all", sort="date_desc"))[:2] == [
+        "LEGITEXT000047817427", "LEGITEXT000005621204"]
+
+
+@pytest.mark.parametrize("call", [
+    lambda s: s.search_articles("loi", validity="vigueur"),
+    lambda s: s.search_texts("loi", validity="x"),
+    lambda s: s.search_articles("loi", sort="nature"),
+    lambda s: s.search_texts("loi", sort="x"),
+    lambda s: s.search_articles("loi", date_from="hier"),
+    lambda s: s.search_texts("loi", date_to="2026-02-31"),
+    lambda s: s.search_articles_count("loi", date_from="2026-1-1"),
+])
+def test_search_invalid_filters(legi_store, call):
+    with pytest.raises(ValueError):
+        call(legi_store)
+
+
+def test_natures(legi_store):
+    assert legi_store.natures() == [("CODE", 4), ("DECRET", 2), ("LOI", 2), ("ARRETE", 1), ("CONSTITUTION", 1)]
+    assert legi_store.natures() is legi_store.natures()  # computed once
+
+
 # Isolation of legi.py's schema (ADR 0004)
 
 def test_legi_schema_confined():

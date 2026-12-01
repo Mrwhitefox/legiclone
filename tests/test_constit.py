@@ -86,6 +86,20 @@ def test_search(store):
     assert filtered and {h.nature for h in filtered} == {"QPC"}  # accents ignored, nature filter
 
 
+def test_search_filters_and_sort(store):
+    assert store.facets() == {"court": [], "formation": []}
+    for bad in ({"court": "Conseil constitutionnel"}, {"formation": "x"}):
+        with pytest.raises(ValueError, match="sans objet"):
+            store.search("association", **bad)
+        with pytest.raises(ValueError, match="sans objet"):
+            store.search_count("association", **bad)
+    asc = store.search("association", sort="date_asc", limit=100)
+    assert [h.date for h in asc] == sorted(h.date for h in asc) and len(asc) > 1
+    assert [h.id for h in store.search("association", sort="date_desc", limit=100)] == [h.id for h in asc][::-1]
+    assert [h.id for h in store.search("association", date_from="1971-07-16", date_to="1971-07-16")] == [DC_71_44]
+    assert store.search_count("association", date_from="1971-07-17") == len([h for h in asc if h.date > "1971-07-16"])
+
+
 def test_search_count_document_count(store):
     assert store.search_count("liberte association") == len(store.search("liberte association", limit=100)) == 2
     assert store.search_count("liberte association", nature="QPC") == len(
@@ -152,6 +166,15 @@ def test_api_search(client):
     assert "Recherche vide" in get(client, "/api/constit/search", 422, q='""')
 
 
+def test_api_search_filters(client):
+    asc = get(client, "/api/constit/search", q="association", sort="date_asc")
+    assert [h["date"] for h in asc] == sorted(h["date"] for h in asc)
+    assert [h["id"] for h in get(client, "/api/constit/search", q="association", date_from="1971-07-16",
+                                 date_to="1971-07-16")] == [DC_71_44]
+    assert "sans objet" in get(client, "/api/constit/search", 422, q="association", court="Conseil constitutionnel")
+    assert "Paramètre invalide (sort" in get(client, "/api/constit/search", 422, q="association", sort="nature")
+
+
 def test_api_legi_unchanged(client):
     assert client.get("/api/legi/corpus").json()["corpus_date"] == "2026-11-16"
 
@@ -172,7 +195,7 @@ def test_mcp_tools_and_instructions(make_full_app):
     async def list_tools(client):
         return {t.name for t in (await client.list_tools()).tools}, client.instructions
     tools, instructions = session(make_full_app, list_tools)
-    assert {"get_decision", "find_decisions", "search_decisions", "get_article_at"} <= tools
+    assert {"get_decision", "find_decisions", "search_decisions", "list_decision_filters", "get_article_at"} <= tools
     assert "CONSTIT" in instructions and "ni état ni dates de vigueur" in instructions
 
 
@@ -189,6 +212,16 @@ def test_mcp_find_and_search(make_full_app):
     assert len(hits) == 2
     hits = call(make_full_app, "search_decisions", fonds="constit", query="association", limit=5)
     assert DC_71_44 in [h["id"] for h in hits]
+
+
+def test_mcp_search_filters(make_full_app):
+    hits = call(make_full_app, "search_decisions", fonds="constit", query="association", date_to="1971-12-31",
+                sort="date_desc")
+    assert hits[0]["id"] == DC_71_44 and all(h["date"] <= "1971-12-31" for h in hits)
+    assert "sans objet" in call(make_full_app, "search_decisions", error=True, fonds="constit", query="association",
+                                formation="x")
+    assert "Date de début invalide" in call(make_full_app, "search_decisions", error=True, fonds="constit",
+                                            query="association", date_from="2026-02-31")
 
 
 def test_mcp_constit_alone(make_full_app):
@@ -247,3 +280,9 @@ def test_web_constit_alone(make_full_app):
         assert 'id="pinned"' not in html and "/legi/codes" not in html and 'type="date"' not in html
         html = page(c, "/recherche", q="association")  # « Tout »: the only fonds searchable
         assert DC_71_44 in html and "LEGI · articles" not in html
+
+
+def test_api_mcp_filter_values(client, make_full_app):
+    values = get(client, "/api/constit/filters")
+    assert values["courts"] == values["formations"] == [] and {"DC", "QPC"} <= set(values["natures"])
+    assert call(make_full_app, "list_decision_filters", fonds="constit") == values

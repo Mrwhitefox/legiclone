@@ -76,6 +76,12 @@ details.options { margin: .75rem 0; font-size: .9rem; }
 details.options > summary { display: inline-block; cursor: pointer; color: var(--muted); }
 details.options > summary:hover { color: var(--accent); }
 details.options[open] > summary { margin-bottom: .5rem; }
+.filters { display: flex; flex-wrap: wrap; gap: .6rem 1.25rem; align-items: flex-end; }
+.filters label { display: inline-flex; flex-direction: column; gap: .2rem; }
+.filters select { max-width: 22rem; }
+.filters fieldset.period { display: inline-flex; gap: .75rem; border: 0; padding: 0; margin: 0; }
+.filters fieldset.period legend { padding: 0; margin-bottom: .2rem; }
+.filter-actions { margin: .75rem 0 0; display: flex; gap: 1rem; align-items: center; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1.5rem 0; padding: 0; list-style: none; }
 .tile { display: flex; flex-direction: column; gap: .4rem; padding: 1rem 1.25rem; background: var(--bg); border: 1px solid var(--line); }
 .tile:hover { border-color: var(--accent); }

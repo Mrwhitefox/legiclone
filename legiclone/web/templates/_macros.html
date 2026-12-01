@@ -74,7 +74,15 @@
 {%- endmacro %}
 
 {# The search bar (home page, search page): `input#q`, the date option (LEGI), the syntax hint. #}
-{% macro search_bar(q='', type=none, at=none, dates=true, open=false) -%}
+{# The search bar. `fields`: the filters offered (ADR 0012), `filters`: their values (`SearchFilters`),
+   `choices`: the options of the `<select>` ones. The fields stand outside the form (`form="search"`). #}
+{% macro select_field(name, label, options, value) -%}
+<label>{{ label }} <select name="{{ name }}" form="search">
+  {%- for v, l in options %}<option value="{{ v }}"{% if v == value %} selected{% endif %}>{{ l }}</option>{% endfor -%}
+</select></label>
+{%- endmacro %}
+
+{% macro search_bar(q='', type=none, filters=none, fields=(), choices={}) -%}
 <div class="hero">
   <form id="search" action="/recherche" method="get" role="search">
     <input type="search" id="q" name="q" value="{{ q or '' }}" required aria-label="Rechercher dans tous les fonds"
@@ -82,11 +90,37 @@
     {% if type and type != 'tout' %}<input type="hidden" name="type" value="{{ type }}">{% endif %}
     <button>Rechercher</button>
   </form>
-  {% if dates %}
-  <details class="options"{% if open or at %} open{% endif %}><summary>Options</summary>
-    {{ date_field(at, form="search") }} <small>(articles et textes LEGI)</small>
+  {% if fields %}
+  <details class="options"{% if filters %} open{% endif %}><summary>Filtres et tri</summary>
+    <div class="filters">
+    {% if 'vigueur' in fields %}
+      {{ select_field('vigueur', 'Vigueur', choices.vigueur or [('', 'En vigueur'), ('abroge', 'Plus en vigueur (abrogés, périmés…)'), ('toutes', 'Toutes les versions')], filters.vigueur if filters else '') }}
+    {% endif %}
+    {% if 'date' in fields %}<span>{{ date_field(filters.date if filters else none, form="search") }}</span>{% endif %}
+    {% if 'nature' in fields and choices.nature %}
+      {{ select_field('nature', choices.nature_label, [('', 'Toutes')] + choices.nature, filters.nature) }}
+    {% endif %}
+    {% if 'code' in fields and choices.code %}
+      {{ select_field('code', 'Code', [('', 'Tous les textes')] + choices.code, filters.code) }}
+    {% endif %}
+    {% if 'juridiction' in fields and choices.juridiction %}
+      {{ select_field('juridiction', 'Juridiction', [('', 'Toutes')] + choices.juridiction, filters.juridiction) }}
+    {% endif %}
+    {% if 'formation' in fields and choices.formation %}
+      {{ select_field('formation', 'Formation', [('', 'Toutes')] + choices.formation, filters.formation) }}
+    {% endif %}
+    {% if 'du' in fields %}
+      <fieldset class="period"><legend>Période <small>(date du texte, de publication ou de la décision)</small></legend>
+        <label>du <input type="date" name="du" value="{{ filters.du if filters else '' }}" form="search"></label>
+        <label>au <input type="date" name="au" value="{{ filters.au if filters else '' }}" form="search"></label>
+      </fieldset>
+    {% endif %}
+    {% if 'tri' in fields %}{{ select_field('tri', 'Trier par', choices.tri, filters.tri) }}{% endif %}
+    </div>
+    <p class="filter-actions"><button form="search">Appliquer</button>
+      {% if filters and q %}<a href="/recherche{{ qs(q=q, type=type if type != 'tout' else none) }}">Réinitialiser</a>{% endif %}</p>
   </details>
-  {% elif at %}<input type="hidden" name="date" value="{{ at }}" form="search">{% endif %}
+  {% elif filters and filters.date %}<input type="hidden" name="date" value="{{ filters.date }}" form="search">{% endif %}
   <p class="hint">Tous les mots sont requis ; des « guillemets » cherchent une expression exacte.
     On peut aussi coller un identifiant (LEGIARTI…, JORFTEXT…, NOR, ECLI, n° de pourvoi ou de requête, « 2010-1 QPC »).</p>
 </div>

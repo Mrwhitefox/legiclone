@@ -72,6 +72,10 @@ Fait (2026-11-29, ADR 0010) : recherche unique tous fonds (vue « Tout », ongle
 ouverture directe par identifiant (LEGIARTI…, NOR, ECLI, pourvoi…), accueil en tuiles, codes épinglés et historique locaux,
 page `/legi/codes`, aide MCP `/aide/mcp`, style inspiré du DSFR, JavaScript local en amélioration progressive.
 
+### 5.7 Filtres et tri de la recherche ✅
+Fait (2026-12-01, ADR 0012) : vigueur (`in_force`, `repealed`, `all`), nature, période, tri par date, juridiction et formation,
+dans les stores, le web (`/recherche`, « Rechercher dans ce texte »), l'API REST et le MCP. Index FTS LEGI en version 2 : réimporter le plein texte LEGI.
+
 ## Étape 6 — Intégration continue et publication ✅
 - Chaque PR : linter + tests.
 - Chaque version : images Docker publiées + archive `docker save` jointe à la release.

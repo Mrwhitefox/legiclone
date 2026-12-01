@@ -153,8 +153,76 @@ def test_theme_toggle(client):
 def test_search_tab(client):
     html = page(client, "/recherche", q="loi", type="articles")
     assert 'type=articles" title="Articles des codes et lois (LEGI)" aria-current="page"' in html
-    assert '<details class="options" open>' in html  # the date of a LEGI tab, visible
+    assert '<details class="options">' in html and 'name="vigueur"' in html  # closed: no filter set
+    assert '<details class="options" open>' in page(client, "/recherche", q="loi", type="articles", vigueur="toutes")
     assert '<input type="hidden" name="type" value="articles">' in html
+
+
+def hit_ids(html):
+    return re.findall(r"(LEGIARTI\d+)", re.sub(r'<nav class="tabs".*?</nav>', "", html, flags=re.DOTALL))
+
+
+def test_search_filters_articles(client):
+    q = {"q": "responsabilite", "type": "articles"}
+    default = hit_ids(page(client, "/recherche", **q))
+    toutes = hit_ids(page(client, "/recherche", vigueur="toutes", **q))
+    assert default and len(set(toutes)) > len(set(default))  # by default, only the versions in force
+    html = page(client, "/recherche", code=CODE_CIVIL, vigueur="toutes", **q)
+    assert set(hit_ids(html)) < set(toutes) and "dans : Code civil" in html
+    assert not hit_ids(page(client, "/recherche", nature="LOI", vigueur="toutes", **q))
+    assert set(hit_ids(page(client, "/recherche", nature="CODE", vigueur="toutes", **q))) < set(toutes)
+    html = page(client, "/recherche", q="loi", type="articles", vigueur="abroge")
+    assert set(hit_ids(html)) == {"LEGIARTI000006272797", "LEGIARTI000006645952"}
+    assert "plus en vigueur aujourd" in html and '<option value="abroge" selected>' in html
+    html = page(client, "/recherche", vigueur="toutes", tri="recent", **q)
+    assert hit_ids(html)[0] == "LEGIARTI000051786000" and "plus récents" in html.lower()
+    ids = hit_ids(page(client, "/recherche", vigueur="toutes", tri="ancien", **q))
+    assert ids[0] == "LEGIARTI000006527528" and ids[-1] == "LEGIARTI000051786000"
+    html = page(client, "/recherche", vigueur="toutes", du="1990-01-01", au="2016-10-01", **q)
+    assert len(set(hit_ids(html))) == 3 and "du 01/01/1990 au 01/10/2016" in html
+    assert 'value="1990-01-01"' in html and '<details class="options" open>' in html
+
+
+def test_search_filters_texts_and_choices(client):
+    html = page(client, "/recherche", q="loi", type="textes", vigueur="toutes", nature="LOI")
+    assert "LEGITEXT000006068346" in html and "LEGITEXT000047817427" not in html and "nature : " in html
+    assert '<option value="LOI" selected>' in html and '<option value="CODE">' in html
+    html = page(client, "/recherche", q="loi", type="textes", vigueur="toutes", du="1990-01-01", au="2000-01-01")
+    assert "LEGITEXT000005621204" in html and "LEGITEXT000006068346" not in html
+
+
+def test_search_filters_tabs_and_all_view(client):
+    html = page(client, "/recherche", q="loi", type="articles", vigueur="toutes", date="2020-01-01", du="1990-01-01",
+                au="2000-01-01", nature="LOI", code=CODE_CIVIL, tri="recent")
+    tabs = re.search(r'<nav class="tabs".*?</nav>', html, flags=re.DOTALL).group(0)
+    assert "vigueur=toutes" in tabs and "date=2020-01-01" in tabs and "du=1990-01-01" in tabs and "au=2000-01-01" in tabs
+    assert "nature=" not in tabs and "code=" not in tabs and "tri=" not in tabs  # only the filters every tab shares
+    html = page(client, "/recherche", q="loi", du="1990-01-01", au="2000-01-01", vigueur="toutes")
+    assert 'class="synthesis"' in html and "LEGIARTI000006417207" in html and "LEGIARTI000051786000" not in html
+    assert "du 01/01/1990 au 01/01/2000" in html and "toutes les versions" in html
+    assert 'value="1990-01-01"' in html
+
+
+def test_search_invalid_date_is_a_message(client):
+    for params in ({"du": "hier"}, {"au": "2026-02-31"}):
+        for type in ("tout", "articles"):
+            html = page(client, "/recherche", q="loi", type=type, **params)
+            assert "invalide" in html and "AAAA-MM-JJ" in html and 'class="hits"' not in html
+    r = client.get("/recherche", params={"q": "loi", "type": "articles", "du": "hier", "fragment": 1})
+    assert r.status_code == 400
+
+
+def test_search_in_text_form(client):
+    html = page(client, f"/legi/textes/{CODE_CIVIL}", date="2020-01-01")
+    assert 'action="/recherche"' in html and "Rechercher dans ce texte" in html
+    assert f'<input type="hidden" name="code" value="{CODE_CIVIL}">' in html
+    assert '<input type="hidden" name="type" value="articles">' in html
+    assert '<input type="hidden" name="date" value="2020-01-01">' in html
+    assert '<input type="hidden" name="date"' not in page(client, f"/legi/textes/{CODE_CIVIL}")
+    # The form's target: articles of this text only, as of the date.
+    html = page(client, "/recherche", q="dommage autrui", type="articles", code=CODE_CIVIL, date="2020-01-01",
+                vigueur="")
+    assert ART_1240 in html and "dans : Code civil" in html
 
 
 def test_search_count_display():
@@ -174,15 +242,15 @@ def test_search_identifier_redirects(client):
 
 def test_search_infinite_scroll(client, monkeypatch):
     monkeypatch.setattr(legiclone.web, "PAGE_SIZE", 3)
-    html = page(client, "/recherche", q="loi", type="articles")
-    next_url = "/recherche?q=loi&amp;type=articles&amp;page=2&amp;fragment=1"
+    html = page(client, "/recherche", q="loi", type="articles", vigueur="toutes")  # filters kept from page to page
+    next_url = "/recherche?q=loi&amp;type=articles&amp;vigueur=toutes&amp;page=2&amp;fragment=1"
     assert f'<ol class="hits" start="1" data-next="{next_url}">' in html
     assert re.search(r'</ol>\s*<nav class="pages">', html)  # fallback without JS, next to the list
-    r = client.get("/recherche", params={"q": "loi", "type": "articles", "page": 2, "fragment": 1})
-    assert r.status_code == 200 and r.headers["x-next"] == "/recherche?q=loi&type=articles&page=3&fragment=1"
+    r = client.get("/recherche", params={"q": "loi", "type": "articles", "vigueur": "toutes", "page": 2, "fragment": 1})
+    assert r.status_code == 200 and r.headers["x-next"] == "/recherche?q=loi&type=articles&vigueur=toutes&page=3&fragment=1"
     assert r.text.strip().startswith("<li>") and "<html" not in r.text and "<footer" not in r.text
     assert r.text.count("<li>") == 3 and "LEGIARTI" in r.text
-    r = client.get("/recherche", params={"q": "loi", "type": "articles", "page": 3, "fragment": 1})
+    r = client.get("/recherche", params={"q": "loi", "type": "articles", "vigueur": "toutes", "page": 3, "fragment": 1})
     assert r.text.count("<li>") == 2 and "x-next" not in r.headers
 
 

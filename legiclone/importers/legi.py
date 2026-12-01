@@ -15,7 +15,8 @@ from legiclone.text import html_to_text
 
 FONDS = "LEGI"
 EXPECTED_SCHEMA_VERSION = 6
-FTS_SCHEMA_VERSION = 1
+FTS_SCHEMA_VERSION = 2  # 2: nature of the text in articles_fts, date_texte in textes_fts (ADR 0012)
+_SENTINEL = "2999-01-01"  # legi.py: unknown or open-ended date
 
 # B-tree indexes missing from legi.py's schema (ADR 0006). Each one is checked by a query-plan test.
 LEGI_INDEXES = {
@@ -36,12 +37,12 @@ _FTS_TOKENIZER = "unicode61 remove_diacritics 2"
 _FTS_SCHEMA = f"""
 CREATE VIRTUAL TABLE articles_fts USING fts5(
     texte, id UNINDEXED, cid UNINDEXED, num UNINDEXED, etat UNINDEXED,
-    date_debut UNINDEXED, date_fin UNINDEXED,
+    date_debut UNINDEXED, date_fin UNINDEXED, nature UNINDEXED,
     tokenize = '{_FTS_TOKENIZER}'
 );
 CREATE VIRTUAL TABLE textes_fts USING fts5(
     titre, id UNINDEXED, cid UNINDEXED, nature UNINDEXED, etat UNINDEXED,
-    date_debut UNINDEXED, date_fin UNINDEXED,
+    date_debut UNINDEXED, date_fin UNINDEXED, date_texte UNINDEXED,
     tokenize = '{_FTS_TOKENIZER}'
 );
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -115,11 +116,14 @@ def build_fts(db_path, fts_path, corpus):
     dst = sqlite3.connect(tmp_path)
     try:
         dst.executescript(_FTS_SCHEMA)
+        # Nature of each text (`cid`), from its latest version: the articles are filtered by it.
+        natures = dict(src.execute("SELECT cid, nature FROM textes_versions ORDER BY cid, date_debut"))
         _insert_batches(
             dst,
-            "INSERT INTO articles_fts (texte, id, cid, num, etat, date_debut, date_fin) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO articles_fts (texte, id, cid, num, etat, date_debut, date_fin, nature)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                (_article_text(bloc, nota), id_, cid, num, etat, debut, fin)
+                (_article_text(bloc, nota), id_, cid, num, etat, debut, fin, natures.get(cid))
                 for id_, cid, num, etat, debut, fin, bloc, nota in src.execute(
                     "SELECT id, cid, num, etat, date_debut, date_fin, bloc_textuel, nota FROM articles"
                 )
@@ -127,9 +131,11 @@ def build_fts(db_path, fts_path, corpus):
         )
         _insert_batches(
             dst,
-            "INSERT INTO textes_fts (titre, id, cid, nature, etat, date_debut, date_fin) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO textes_fts (titre, id, cid, nature, etat, date_debut, date_fin, date_texte)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             src.execute(
-                "SELECT COALESCE(NULLIF(titrefull, ''), titre, ''), id, cid, nature, etat, date_debut, date_fin"
+                "SELECT COALESCE(NULLIF(titrefull, ''), titre, ''), id, cid, nature, etat, date_debut, date_fin,"
+                f"  NULLIF(NULLIF(date_texte, ''), '{_SENTINEL}')"
                 "  FROM textes_versions"
             ),
         )
